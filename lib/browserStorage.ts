@@ -104,7 +104,9 @@ export function isStoredGroceryState(value: unknown) {
     const items = value.items as Record<string, unknown>[];
     const slugs = value.recipeSlugs as string[];
     return items.every((item) => typeof item.id === "string" && item.id.length > 0 &&
-        typeof item.checked === "boolean") &&
+        typeof item.checked === "boolean" &&
+        (item.sourceRecipeSlug === undefined ||
+            (typeof item.sourceRecipeSlug === "string" && slugs.includes(item.sourceRecipeSlug)))) &&
         new Set(items.map((item) => item.id)).size === items.length &&
         new Set(slugs).size === slugs.length;
 }

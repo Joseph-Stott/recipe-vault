@@ -55,8 +55,14 @@ Use this checklist before calling a local build or deployed environment ready fo
 - [ ] Check and uncheck grocery items.
 - [ ] Clear purchased items.
 - [ ] Remove a recipe from the homepage grocery section.
-- [ ] Add a recipe, edit its ingredients, then remove it from groceries; confirm no stale ingredients or unrelated removals remain.
+- [ ] Add two recipes with a shared ingredient, edit one recipe, and verify the grocery list keeps the original ingredient snapshot.
+- [ ] Remove the edited recipe from groceries; confirm only its tracked contributions disappear, including when identical items have different purchased states.
+- [ ] Re-add the recipe and confirm its latest ingredients appear.
+- [ ] With older grocery data, confirm the notice is visible and recipe removal preserves untracked items until explicitly checked off/cleared.
 - [ ] Clear the full grocery list.
+- [ ] Block grocery writes in a disposable profile; add/remove, check-off, clear-purchased, and clear-all show an error without changing saved state or navigating away. Restore writes and retry.
+- [ ] Observe another open tab updating after a successful grocery action.
+- [ ] Reload after clearing or resetting the combined grocery record; older entries must not reappear.
 
 ## Failure And Accessibility Checks
 

@@ -11,6 +11,7 @@ import { useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import BackButton from "@/components/BackButton";
 import { useGroceryAction } from "@/hooks/useGroceryAction";
+import LegacyGroceryNotice from "@/components/LegacyGroceryNotice";
 
 type DisplayGroceryItem = GroceryListItem & {
     ids: string[];
@@ -91,6 +92,7 @@ export default function GroceryListPage() {
                     Grocery List
                 </h1>
                 {groceryActionError && <p role="alert" className="text-sm text-red-300">{groceryActionError}</p>}
+                <LegacyGroceryNotice />
 
                 {combinedGroceryList.length === 0 && (
                     <p className="text-zinc-400">

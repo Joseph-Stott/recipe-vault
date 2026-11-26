@@ -1,6 +1,6 @@
 # Recipe Vault Project Status
 
-Updated November 13, 2026 following browser verification and storage recovery. Scope: single-user recipe collection shared between desktop and iPhone. This is a working local app, not a verified production deployment.
+Updated November 26, 2026 following grocery persistence and ownership changes. Scope: single-user recipe collection shared between desktop and iPhone. This is a working local app, not a verified production deployment.
 
 Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test.md](manual-smoke-test.md) for release checks, and [backup-restore-notes.md](backup-restore-notes.md) for recovery limitations.
 
@@ -12,7 +12,7 @@ Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test
 | Validation | Shared runtime validation for create, update, and import; malformed JSON returns 400 | Update/import database failures still need consistent JSON responses |
 | Form | Typed amounts convert to numbers; invalid quantities and cookbook pages are rejected | Use decimal quantities; fractions such as `1/2` are not parsed |
 | Favorites | Database-backed toggle; confirmed legacy copies retire after one import attempt per visit | Concurrent requests across devices still need server-side handling; missing-recipe favorites stay pending |
-| Grocery list | Browser-local selection, aggregation, purchased-item tracking; recovery and atomic saves with retryable errors | No cross-device sync; ingredient ownership still needs work |
+| Grocery list | Browser-local ingredient snapshots with recipe ownership, aggregation, purchased-item tracking, recovery, and atomic saves with retryable errors | No cross-device sync; simultaneous tab writes can conflict; older items require explicit clearing |
 | Search | Title, ingredients, time category; case/spacing normalization | All recipes load client-side, appropriate for current small scope |
 | Backup | JSON export of recipes and favorite slugs | No general restore; grocery state is not included |
 | iPhone | Manifest, icons, dark presentation, responsive layouts | No offline support; real Safari/Home Screen verification remains |
@@ -35,6 +35,8 @@ Unreadable active browser data opens a recovery screen identifying the affected 
 
 Grocery mutations save items and recipe selections together in one versioned entry. Write failure leaves prior state intact and shows an error without navigating away. Legacy grocery entries migrate on the first successful action and remain untouched but inactive afterward. Clear and recovery reset write an empty combined record to prevent legacy fallback. Storage events update other open tabs. This prevents partial writes within an action; it does not serialize simultaneous read-modify-write actions across tabs or synchronize devices.
 
+New grocery items store their source recipe slug and the ingredients as they were added. Editing a recipe leaves that shopping snapshot unchanged; removing and re-adding it uses the latest ingredients. Removal uses recorded ownership rather than matching ingredient values, so identical items from another recipe survive. Older items have no reliable owner and remain available for explicit check-off/clear actions, with a notice in the UI. Clearing purchased items retains recipe selections; clearing the full list clears both. Recipe deletion from the database does not rewrite an existing grocery snapshot.
+
 ## Changes From This Review
 
 - Fixed typed quantities being sent as strings and rejected by the creation API.
@@ -46,7 +48,9 @@ Grocery mutations save items and recipe selections together in one versioned ent
 
 The migration-cleanup follow-up added recipe/favorite retirement, recovery downloads, shared database loading across recipe pages, and browser tests for deletion/reload, unfavorite/reload, failed/skipped imports, storage-write failures, and cross-tab notifications. Database schemas and migration files were not changed.
 
-The latest follow-up verified those browser scenarios, added storage recovery and snapshot validation, improved recipe-form accessible names and numeric keyboard hints, removed homepage search autofocus, and made the Vitest configuration an ES module.
+The November 13 follow-up verified those browser scenarios, added storage recovery and snapshot validation, improved recipe-form accessible names and numeric keyboard hints, removed homepage search autofocus, and made the Vitest configuration an ES module.
+
+The November 26 follow-up replaced separate grocery writes with one combined record, added visible mutation errors and cross-tab updates, and tracked recipe contributions. Browser checks cover save failures, retries, edits after adding, preserved older items, cancelled actions, and recovery without resurrecting old grocery data. No database schema, hosting, or authentication changes were required.
 
 ## Verification And Its Limits
 
@@ -58,14 +62,14 @@ The latest follow-up verified those browser scenarios, added storage recovery an
 
 There is no committed CI workflow yet. The build downloads Google fonts and needs network access. No production environment, real-device session, live migration, or restore drill was verified in this review. See the release checklist before declaring the app ready.
 
-The November 13 verification passed preflight, including the production build, 296 unit/route tests, and 48 browser checks across desktop/mobile Chromium. Browser coverage includes migration, cross-tab retirement, raw recovery downloads, reset confirmation, blocked reads, and stale-reset protection. The browser tests use mocked APIs.
+The November 26 verification passed preflight, including the production build, 315 unit/route tests, and 68 browser checks across desktop/mobile Chromium. Browser coverage includes migration, cross-tab notifications, grocery write failures/retries and ownership after edits, preserved older ingredients, raw recovery downloads, reset confirmation, blocked reads, and stale-reset protection. Mobile screenshots of grocery errors and the older-item notice were also reviewed. The browser tests use mocked APIs.
 
 ## Findings Still To Address
 
 ### Data Lifecycle
 
-1. **Grocery ownership is inferred from current ingredients.** Editing a recipe after adding it can leave old ingredients behind when removing it. Track source recipe identity on grocery items before changing persistence.
-2. **Simultaneous grocery writes across tabs can overwrite each other.** A single action saves atomically and tabs receive updates, but read-modify-write is not a cross-tab transaction. Design conflict handling with the grocery persistence/sync decision.
+1. **Simultaneous grocery writes across tabs can overwrite each other.** A single action saves atomically and tabs receive updates, but read-modify-write is not a cross-tab transaction. Design conflict handling with the grocery persistence/sync decision.
+2. **Older grocery entries have no recoverable ownership history.** Matching against today's recipe cannot prove who contributed an item. Preserve them until the user explicitly clears them; retained old storage keys are inactive originals, not current backups.
 
 ### API And User Experience
 
@@ -90,10 +94,9 @@ Single-user scope avoids account administration and multi-tenant ownership, but 
 
 ## Recommended Development Order
 
-1. Fix grocery ownership after recipe edits.
-2. Standardize remaining API errors and concurrency handling, then expose useful messages in the UI.
-3. Add CI and a disposable-Postgres integration suite covering create/edit/delete/import/export. Keep mock-based browser tests as the faster separate layer.
-4. Implement a validated restore/transfer path and demonstrate recovery. Keep schema/import changes in their own reviewable commits.
-5. Choose hosting and access protection, deploy, verify database migrations and HTTPS behavior, then test actual iPhone Safari and Home Screen use.
+1. Standardize remaining API errors and concurrency handling, then expose useful messages in the UI.
+2. Add CI and a disposable-Postgres integration suite covering create/edit/delete/import/export. Keep mock-based browser tests as the faster separate layer.
+3. Implement a validated restore/transfer path and demonstrate recovery. Keep schema/import changes in their own reviewable commits.
+4. Choose hosting and access protection, deploy, verify database migrations and HTTPS behavior, then test actual iPhone Safari and Home Screen use.
 
-The first four tracks can proceed without a hosting decision. Keep each change focused on one behavior and its tests; do not use a target commit count or calendar estimate as a substitute for acceptance criteria.
+The first three tracks can proceed without a hosting decision. Keep each change focused on one behavior and its tests; do not use a target commit count or calendar estimate as a substitute for acceptance criteria.

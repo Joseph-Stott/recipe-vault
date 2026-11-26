@@ -27,13 +27,15 @@ Scope: single-user MVP, shared recipes and favorites on desktop and iPhone. Host
 - [x] Handle malformed/unavailable browser-storage reads with raw download, retry, and confirmed single-entry reset.
 - [x] Cache only valid snapshots and reject resets when the stored data has changed.
 - [x] Save grocery items and selections together; report write failures without losing state or navigating away.
-- [ ] Fix grocery item ownership after editing/removing a contributing recipe.
+- [x] Track grocery contributions at add time; preserve snapshots through recipe edits and retain untracked older items for explicit clearing.
+- [x] Verify grocery mutation failures, retries, ownership, legacy migration, resets, and cross-tab notifications in desktop/mobile Chromium.
 - [ ] Return consistent JSON errors from remaining database operations; test concurrent writes/deletes.
 - [ ] Display actionable validation/conflict messages from API clients.
 - [ ] Report skipped/rejected import records accurately and bound import/request sizes.
 - [ ] Add CI for checks, production build, and browser workflows.
 - [ ] Add isolated live-Postgres tests for migrations and recipe/favorite persistence.
-- [ ] Extend browser coverage to grocery flows, database backup export, and remaining unavailable-server states.
+- [ ] Extend browser coverage to database backup export and remaining unavailable-server states.
+- [ ] Resolve simultaneous grocery writes across tabs when defining grocery persistence and sync behavior.
 - [ ] Review form semantics, accessible names, long titles, and all mobile pages.
 - [ ] Recheck development-tool advisories when upstream fixes become available.
 

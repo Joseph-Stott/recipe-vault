@@ -1,5 +1,5 @@
 "use client";
-import GroceryListButton from "@/components/GroceryListButton";
+import GroceryListActions from "@/components/GroceryListActions";
 import Link from "next/link";
 import {
     getSavedRecipes,
@@ -215,18 +215,7 @@ export default function DetailPage() {
                             </ol>
                         </section>
                     )}
-                    <section className="flex items-center justify-between">
-                        <GroceryListButton
-                            slug={recipe.slug}
-                            ingredients={groceryIngredients}
-                        />
-                        <Link
-                            href="/grocery-list"
-                            className="cursor-pointer rounded-lg border border-zinc-600 px-3 py-2 text-sm font-medium text-zinc-100 hover:bg-zinc-800"
-                        >
-                            View Grocery List
-                        </Link>
-                    </section>
+                    <GroceryListActions slug={recipe.slug} ingredients={groceryIngredients} />
                     <BackButton />
                 </div>
             </div>

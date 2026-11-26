@@ -36,9 +36,9 @@ async function seedCurrent(page: Page) {
     await page.addInitScript(({ key, rice, milk }) => {
         if (sessionStorage.getItem("grocery-fixture")) return;
         localStorage.setItem(key, JSON.stringify({ version: 1, recipeSlugs: ["rice", "dinner"], items: [
-            { ...rice, id: "rice-1", checked: false },
-            { ...rice, id: "rice-2", checked: false },
-            { ...milk, id: "milk", checked: false },
+            { ...rice, id: "rice-1", checked: false, sourceRecipeSlug: "rice" },
+            { ...rice, id: "rice-2", checked: false, sourceRecipeSlug: "dinner" },
+            { ...milk, id: "milk", checked: false, sourceRecipeSlug: "dinner" },
         ] }));
         sessionStorage.setItem("grocery-fixture", "yes");
     }, { key, rice, milk });
@@ -61,6 +61,9 @@ test("failed add stays on the recipe and retry saves items and selection togethe
     await expect(page).toHaveURL("/recipes/rice");
     await expect(page.getByRole("main").getByRole("alert")).toContainText("browser storage is full");
     expect(await readState(page)).toBeNull();
+    const alertBox = await page.getByRole("main").getByRole("alert").boundingBox();
+    const addBox = await page.getByRole("button", { name: "Add to Grocery List", exact: true }).boundingBox();
+    expect(alertBox!.y).toBeGreaterThanOrEqual(addBox!.y + addBox!.height);
     await page.screenshot({ path: test.info().outputPath("grocery-save-error.png"), fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await blockWrites(page, false);
@@ -166,4 +169,85 @@ test("other open tabs observe successful grocery changes without reload", async 
     await page.getByRole("button", { name: "Clear grocery list", exact: true }).click();
     await expect(other.getByText("Your grocery list is empty")).toBeVisible();
     await other.close();
+});
+
+test("editing a recipe preserves its grocery snapshot and removing it keeps the other recipe's ingredients", async ({ page }) => {
+    let currentRice = { ...recipes[0] };
+    await page.route("**/api/recipes", (route) => route.fulfill({ json: [currentRice, recipes[1]] }));
+    await page.route("**/api/recipes/rice", async (route) => {
+        const draft = route.request().postDataJSON();
+        currentRice = { ...currentRice, ingredients: draft.structuredIngredients };
+        await route.fulfill({ json: currentRice });
+    });
+    await page.goto("/recipes/dinner");
+    await page.getByRole("button", { name: "Add to Grocery List", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    await page.goto("/recipes/rice");
+    await page.getByRole("button", { name: "Add to Grocery List", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    const original = await readState(page);
+    await page.goto("/edit-recipe/rice");
+    await page.getByPlaceholder("Amt", { exact: true }).fill("4");
+    await page.getByPlaceholder("Ingredient", { exact: true }).fill("oats");
+    await page.getByRole("button", { name: "Update Recipe", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    expect(currentRice.ingredients).toEqual([{ amount: 4, unit: "cup", name: "oats" }]);
+    expect(await readState(page)).toEqual(original);
+    await page.goto("/grocery-list");
+    await expect(page.getByRole("checkbox", { name: "2 cups rice" })).toBeVisible();
+    await page.goto("/recipes/rice");
+    await expect(page.getByText(/Recipe edits do not change items/)).toBeVisible();
+    await page.getByRole("button", { name: "Remove from Grocery List", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    expect((await readState(page)).items).toEqual(original.items.filter((item: { sourceRecipeSlug: string }) => item.sourceRecipeSlug === "dinner"));
+    await page.goto("/recipes/rice");
+    await page.getByRole("button", { name: "Add to Grocery List", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    await page.goto("/grocery-list");
+    await expect(page.getByRole("checkbox", { name: "4 cups oats" })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "1 cup rice" })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "2 cups milk" })).toBeVisible();
+});
+
+test("older ingredients stay visible after recipe removal until explicitly cleared", async ({ page }) => {
+    await seedLegacy(page);
+    await page.goto("/");
+    await expect(page.getByText(/Some older grocery items have no recipe link/)).toBeVisible();
+    await page.getByRole("button", { name: "Remove from grocery list", exact: true }).click();
+    await expect(page.getByRole("heading", { name: /Recipes in Grocery List \(0\)/ })).toBeVisible();
+    expect((await readState(page)).items).toMatchObject([{ ...rice, checked: true }]);
+    await page.goto("/recipes/rice");
+    await expect(page.getByText(/Removing a recipe keeps those items/)).toBeVisible();
+    await page.getByRole("button", { name: "Add to Grocery List", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    expect((await readState(page)).items).toHaveLength(2);
+    await page.getByRole("button", { name: "Remove from grocery list", exact: true }).click();
+    await expect(page.getByRole("heading", { name: /Recipes in Grocery List \(0\)/ })).toBeVisible();
+    expect((await readState(page)).items).toMatchObject([{ ...rice, checked: true }]);
+    await page.goto("/grocery-list");
+    await expect(page.getByRole("checkbox", { name: "1 cup rice" })).toBeChecked();
+    await page.screenshot({ path: test.info().outputPath("older-grocery-items.png"), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Clear Purchased Items" }).click();
+    await expect(page.getByText("Your grocery list is empty")).toBeVisible();
+    await expect(page.getByText(/Some older grocery items/)).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText("Your grocery list is empty")).toBeVisible();
+});
+
+test("cancelled grocery actions do not create or change a snapshot", async ({ page }) => {
+    page.removeAllListeners("dialog");
+    page.on("dialog", (dialog) => dialog.dismiss());
+    await page.goto("/recipes/rice");
+    await page.getByRole("button", { name: "Add to Grocery List", exact: true }).click();
+    expect(await readState(page)).toBeNull();
+    await seedCurrent(page);
+    await page.reload();
+    const original = await readState(page);
+    await page.getByRole("button", { name: "Remove from Grocery List", exact: true }).click();
+    expect(await readState(page)).toEqual(original);
+    await page.goto("/grocery-list");
+    await page.getByRole("button", { name: "Clear grocery list", exact: true }).click();
+    expect(await readState(page)).toEqual(original);
+    await expect(page).toHaveURL("/grocery-list");
 });

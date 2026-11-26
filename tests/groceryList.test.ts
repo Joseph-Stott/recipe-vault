@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     addRecipeToGroceryList, clearCheckedGroceryItems, clearGroceryList,
-    getGroceryActionError, getGroceryList, getGroceryRecipeSlugs, isRecipeInGroceryList,
+    getGroceryActionError, getGroceryList, getGroceryRecipeSlugs, hasUntrackedGroceryItems, isRecipeInGroceryList,
     removeRecipeFromGroceryList, subscribeToGroceryList, subscribeToGroceryRecipeSlugs,
     toggleGroceryItemsChecked,
 } from "@/lib/groceryList";
@@ -86,11 +86,11 @@ it("notifies both subscribers only after items and selections are saved together
 it("removes only one recipe contribution and selection", () => {
     addRecipeToGroceryList("rice", [rice]);
     addRecipeToGroceryList("dinner", [rice, milk]);
-    removeRecipeFromGroceryList("rice", [rice]);
+    removeRecipeFromGroceryList("rice");
     expect(getGroceryList().map(({ name }) => name)).toEqual(["rice", "milk"]);
     expect(getGroceryRecipeSlugs()).toEqual(["dinner"]);
     const saved = storage.get(GROCERY_STORAGE_KEY);
-    removeRecipeFromGroceryList("rice", [rice]);
+    removeRecipeFromGroceryList("rice");
     expect(storage.get(GROCERY_STORAGE_KEY)).toBe(saved);
 });
 
@@ -135,7 +135,7 @@ describe.each(["legacy", "current"])("failed writes with %s data", (format) => {
         const original = [...storage];
         const actions: Record<string, () => void> = {
             add: () => addRecipeToGroceryList("new", [rice]),
-            remove: () => removeRecipeFromGroceryList("rice", [rice]),
+            remove: () => removeRecipeFromGroceryList("rice"),
             check: () => toggleGroceryItemsChecked([items[0].id]),
             "clear purchased": clearCheckedGroceryItems,
             "clear all": clearGroceryList,
@@ -214,4 +214,86 @@ it("shows actionable messages for blocked writes and damaged reads without expos
     }
     expect(getGroceryActionError(new BrowserStorageError(GROCERY_STORAGE_KEY, "invalid", "secret"))).toContain("Reload to open data recovery");
     expect(getGroceryActionError(new BrowserStorageError(GROCERY_STORAGE_KEY, "unavailable"))).toContain("Nothing was changed");
+});
+
+it("removes the correct owner even when identical ingredients have different purchased states", () => {
+    addRecipeToGroceryList("dinner", [rice, milk]);
+    const dinnerItems = getGroceryList();
+    toggleGroceryItemsChecked([dinnerItems[0].id]);
+    addRecipeToGroceryList("rice", [rice]);
+    removeRecipeFromGroceryList("rice");
+    expect(getGroceryList()).toEqual([
+        { ...dinnerItems[0], checked: true }, dinnerItems[1],
+    ]);
+    expect(getGroceryRecipeSlugs()).toEqual(["dinner"]);
+});
+
+it("keeps an ingredient snapshot after recipe edits and uses new values only after re-adding", () => {
+    const ingredients = [{ ...rice }];
+    addRecipeToGroceryList("rice", ingredients);
+    ingredients[0].amount = 4;
+    ingredients[0].name = "oats";
+    addRecipeToGroceryList("rice", ingredients);
+    expect(getGroceryList()).toEqual([expect.objectContaining({ ...rice, sourceRecipeSlug: "rice" })]);
+    removeRecipeFromGroceryList("rice");
+    expect(getGroceryList()).toEqual([]);
+    addRecipeToGroceryList("rice", ingredients);
+    expect(getGroceryList()).toEqual([expect.objectContaining({ amount: 4, name: "oats", sourceRecipeSlug: "rice" })]);
+});
+
+it("does not remove another recipe's ingredient after the original contribution was purchased and cleared", () => {
+    addRecipeToGroceryList("rice", [rice]);
+    toggleGroceryItemsChecked([getGroceryList()[0].id]);
+    clearCheckedGroceryItems();
+    addRecipeToGroceryList("dinner", [rice]);
+    const dinnerItems = getGroceryList();
+    removeRecipeFromGroceryList("rice");
+    expect(getGroceryList()).toEqual(dinnerItems);
+    expect(getGroceryRecipeSlugs()).toEqual(["dinner"]);
+});
+
+it("keeps untracked older items when removing and re-adding the same recipe", () => {
+    seedLegacy();
+    expect(hasUntrackedGroceryItems()).toBe(true);
+    const original = getGroceryList();
+    removeRecipeFromGroceryList("rice");
+    expect(getGroceryList()).toEqual(original);
+    expect(getGroceryRecipeSlugs()).toEqual([]);
+    addRecipeToGroceryList("rice", [rice]);
+    expect(getGroceryList()).toHaveLength(2);
+    removeRecipeFromGroceryList("rice");
+    expect(getGroceryList()).toEqual(original);
+    clearCheckedGroceryItems();
+    expect(hasUntrackedGroceryItems()).toBe(false);
+    expect(getGroceryList()).toEqual([]);
+});
+
+it("preserves untracked items from combined records saved before ownership tracking", () => {
+    storage.set(GROCERY_STORAGE_KEY, JSON.stringify({ version: 1, items: [{ ...rice, id: "older", checked: false }], recipeSlugs: ["rice"] }));
+    removeRecipeFromGroceryList("rice");
+    expect(getGroceryList()).toEqual([{ ...rice, id: "older", checked: false }]);
+    expect(hasUntrackedGroceryItems()).toBe(true);
+});
+
+it("does not infer ownership from extra fields in old storage", () => {
+    storage.set("grocery-list", JSON.stringify([{ ...rice, sourceRecipeSlug: "rice" }]));
+    storage.set("grocery-recipe-slugs", '["rice"]');
+    removeRecipeFromGroceryList("rice");
+    expect(getGroceryList()).toHaveLength(1);
+    expect(hasUntrackedGroceryItems()).toBe(true);
+});
+
+it.each([42, null, {}, "unselected"])("rejects invalid or orphaned ingredient ownership: %j", (sourceRecipeSlug) => {
+    const raw = JSON.stringify({ version: 1, items: [{ ...rice, id: "one", checked: false, sourceRecipeSlug }], recipeSlugs: ["rice"] });
+    storage.set(GROCERY_STORAGE_KEY, raw);
+    expect(getGroceryList).toThrow(BrowserStorageError);
+    expect(storage.get(GROCERY_STORAGE_KEY)).toBe(raw);
+});
+
+it("allows a recipe with no ingredients to be selected and removed", () => {
+    addRecipeToGroceryList("instructions-only", []);
+    expect(getGroceryRecipeSlugs()).toEqual(["instructions-only"]);
+    expect(hasUntrackedGroceryItems()).toBe(false);
+    removeRecipeFromGroceryList("instructions-only");
+    expect(getGroceryRecipeSlugs()).toEqual([]);
 });

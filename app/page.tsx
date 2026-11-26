@@ -11,6 +11,7 @@ import { useHomeRecipeData } from "@/hooks/useHomeRecipeData";
 import StatusPanel from "@/components/StatusPanel";
 import LegacyRecoveryDownload from "@/components/LegacyRecoveryDownload";
 import { useGroceryAction } from "@/hooks/useGroceryAction";
+import LegacyGroceryNotice from "@/components/LegacyGroceryNotice";
 
 export default function Home() {
   
@@ -57,6 +58,7 @@ export default function Home() {
   return (
     <main className="flex min-h-svh flex-col items-center justify-start bg-black px-6 pb-28 pt-16 font-sans text-zinc-100">
       {groceryActionError && <p role="alert" className="mb-4 max-w-sm text-center text-sm text-red-300">{groceryActionError}</p>}
+      <LegacyGroceryNotice />
       <GroceryRecipesSection
         recipes={groceryRecipes}
         onRemoveRecipe={handleRemoveGroceryRecipe}

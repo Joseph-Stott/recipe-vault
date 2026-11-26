@@ -214,6 +214,8 @@ This enables:
 * Persistent grocery list storage within the same browser and origin
 * Persistent grocery recipe tracking
 * Prevent duplicate grocery recipe entries
+* Preserve ingredient snapshots and remove only the selected recipe's contributions
+* Keep older ingredients without source tracking available for explicit check-off or clearing
 * Grocery ingredient match counting
 * Purchased item tracking
 * Clear purchased items
@@ -304,6 +306,8 @@ If active browser data cannot be read, a recovery screen offers the original con
 
 Grocery items and recipe selections save together in one versioned browser entry. Failed writes leave the previous list intact, show an error, and allow retrying the action. Other open tabs receive storage updates. Older grocery entries are read without modification until the first successful action saves the combined record; the old entries remain untouched and inactive afterward. Clearing or resetting the combined record saves an empty record so those older entries cannot reappear.
 
+New grocery items record the recipe they came from. Editing a recipe does not rewrite an existing grocery list; remove and re-add the recipe to use its latest ingredients. Removing a recipe from groceries removes only its tracked contributions. Older items have no reliable source, so a notice explains that they remain until checked off and cleared, or until the full list is cleared. Clearing purchased items keeps recipe selections. Concurrent writes in separate tabs can still overwrite each other; notifications are not conflict resolution.
+
 Browser storage is tied to a URL's origin. A hosted app cannot read legacy data from localhost. Moving to hosting requires an explicit database transfer or validated export/restore procedure. Grocery lists are not included in the current backup export.
 
 ### Data Modeling
@@ -362,7 +366,7 @@ This separation helps keep components focused, improves testability, and makes b
 
 ## Testing
 
-Vitest covers business logic, form-to-API contracts, recovery archive/retirement helpers, and API routes with mocked database calls. Playwright covers typed create/edit quantities, invalid input, migration and deletion/reload, favorites, recovery downloads, request/storage failures, and retirement notifications between tabs in desktop/mobile Chromium. These layers catch different failures; neither currently verifies persistence against a real PostgreSQL instance. A CI workflow and isolated database integration suite are still planned.
+Vitest covers business logic, form-to-API contracts, recovery archive/retirement helpers, and API routes with mocked database calls. Playwright covers typed create/edit quantities, invalid input, migration and deletion/reload, favorites, recovery downloads, request/storage failures, grocery snapshots and retries, and storage notifications between tabs in desktop/mobile Chromium. These layers catch different failures; neither currently verifies persistence against a real PostgreSQL instance. A CI workflow and isolated database integration suite are still planned.
 
 Current test coverage includes:
 
@@ -392,11 +396,10 @@ Tests verify behaviors such as:
 
 ## Development Direction
 
-1. Handle remaining grocery write failures and fix grocery item ownership after recipe edits.
-2. Standardize remaining API errors and improve the messages shown to users.
-3. Add CI, live database integration tests, and wider browser coverage.
-4. Implement and verify backup restore and localhost-to-hosted data transfer.
-5. Choose hosting and access protection, then verify a deployment and real iPhone Home Screen use.
+1. Standardize remaining API errors and improve the messages shown to users.
+2. Add CI, live database integration tests, and wider browser coverage.
+3. Implement and verify backup restore and localhost-to-hosted data transfer.
+4. Choose hosting and access protection, then verify a deployment and real iPhone Home Screen use.
 
 Database-backed grocery lists require a scope decision. Multiple accounts, offline editing, measurement conversion, and a visual redesign are deferred. The manifest and Home Screen icons already exist; real-device verification remains.
 

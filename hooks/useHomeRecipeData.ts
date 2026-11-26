@@ -86,10 +86,7 @@ export function useHomeRecipeData(searchText: string) {
 
     // Removes a recipe and its contributed ingredients from grocery storage.
     function removeGroceryRecipe(recipe: Recipe) {
-        removeRecipeFromGroceryList(
-            recipe.slug,
-            recipe.structuredIngredients
-        );
+        removeRecipeFromGroceryList(recipe.slug);
     }
 
     async function importLocalRecipes() {

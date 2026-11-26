@@ -9,7 +9,11 @@ import {
     readBrowserValue,
 } from "@/lib/browserStorage";
 
-export type GroceryListItem = Ingredient & { id: string; checked: boolean };
+export type GroceryListItem = Ingredient & {
+    id: string;
+    checked: boolean;
+    sourceRecipeSlug?: string;
+};
 type GroceryState = { version: 1; items: GroceryListItem[]; recipeSlugs: string[] };
 
 let cachedKey: string | undefined;
@@ -60,6 +64,8 @@ function getGroceryState(): GroceryState {
             // checkbox from accidentally selecting another older item.
             id: `legacy-${index}`,
             checked: item.checked ?? false,
+            // Older storage never recorded reliable recipe ownership.
+            sourceRecipeSlug: undefined,
         })),
         recipeSlugs: [...new Set(slugs)],
     };
@@ -109,27 +115,28 @@ export function isRecipeInGroceryList(slug: string) {
     return getGroceryRecipeSlugs().includes(slug);
 }
 
+export function hasUntrackedGroceryItems() {
+    return getGroceryList().some((item) => item.sourceRecipeSlug === undefined);
+}
+
 export function addRecipeToGroceryList(slug: string, ingredients: Ingredient[]) {
     const state = getGroceryState();
     if (state.recipeSlugs.includes(slug)) return;
     saveGroceryState({
         ...state,
         items: [...state.items, ...ingredients.map((ingredient) => ({
-            ...ingredient, id: crypto.randomUUID(), checked: false,
+            ...ingredient, id: crypto.randomUUID(), checked: false, sourceRecipeSlug: slug,
         }))],
         recipeSlugs: [...state.recipeSlugs, slug],
     });
 }
 
-export function removeRecipeFromGroceryList(slug: string, ingredients: Ingredient[]) {
+export function removeRecipeFromGroceryList(slug: string) {
     const state = getGroceryState();
     if (!state.recipeSlugs.includes(slug)) return;
-    const items = [...state.items];
-    for (const ingredient of ingredients) {
-        const index = items.findIndex((item) => item.amount === ingredient.amount &&
-            item.unit === ingredient.unit && item.name === ingredient.name);
-        if (index !== -1) items.splice(index, 1);
-    }
+    // Use the contribution saved at add time, independent of later recipe edits.
+    // Untracked older items remain available for explicit check-off/clear actions.
+    const items = state.items.filter((item) => item.sourceRecipeSlug !== slug);
     saveGroceryState({ ...state, items, recipeSlugs: state.recipeSlugs.filter((value) => value !== slug) });
 }
 
