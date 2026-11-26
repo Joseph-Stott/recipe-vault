@@ -54,9 +54,13 @@ Unreadable recipe, favorite, grocery-item, or grocery-selection data opens **Bro
 
 1. Use **Download original data** to save the exact affected entry as a text file, including malformed JSON. The download is a recovery source, not a validated restore file.
 2. Use **Retry** after correcting the entry or restoring browser-storage access. It re-reads local state without requiring a server refresh.
-3. If the local entry cannot be repaired, **Reset damaged entry** asks for confirmation and removes only that entry. Records not saved to the database must be recovered from the downloaded file. Other local entries, the legacy archive, and database records are not reset.
+3. If the local entry cannot be repaired, **Reset damaged entry** asks for confirmation and clears only that entry. Records not saved to the database must be recovered from the downloaded file. Other local entries, the legacy archive, and database records are not reset.
 
 Reset refuses to remove data that changed since the recovery screen opened; retry to inspect the current value. A failed reset leaves the original entry in place and shows an error. When browser access is blocked, download and reset are unavailable because the app cannot read the contents. Restore access and retry instead of clearing all site data.
+
+Grocery items and selections now share `recipe-vault:grocery:v1`. Resetting this entry clears both. It writes an empty combined record rather than deleting the key, preventing fallback to older grocery entries. Before a browser's first successful grocery action, the older `grocery-list` and `grocery-recipe-slugs` entries are still read separately; recovery resets only the damaged old entry. Once the combined record exists, the old entries are retained untouched but ignored, even if damaged. Do not delete the combined key manually to clear a list; use the app's clear action. These retained entries are not a current backup and are not part of the recipe/favorite recovery download.
+
+A failed grocery save leaves the prior data intact. Allow browser storage or address the reported storage limit, then repeat the action. Avoid clearing site data to free space without first preserving any browser-only information.
 
 ## Recommended Manual Backup Routine
 

@@ -10,10 +10,12 @@ import RecipeList from "@/components/RecipeList";
 import { useHomeRecipeData } from "@/hooks/useHomeRecipeData";
 import StatusPanel from "@/components/StatusPanel";
 import LegacyRecoveryDownload from "@/components/LegacyRecoveryDownload";
+import { useGroceryAction } from "@/hooks/useGroceryAction";
 
 export default function Home() {
   
   const [searchText, setSearchText] = useState("");
+  const { groceryActionError, runGroceryAction } = useGroceryAction();
 
   const {
     allRecipes,
@@ -45,7 +47,7 @@ export default function Home() {
       return;
     }
 
-    removeGroceryRecipe(recipe);
+    runGroceryAction(() => removeGroceryRecipe(recipe));
   }
 
   const canShowRecipeList =
@@ -54,6 +56,7 @@ export default function Home() {
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-start bg-black px-6 pb-28 pt-16 font-sans text-zinc-100">
+      {groceryActionError && <p role="alert" className="mb-4 max-w-sm text-center text-sm text-red-300">{groceryActionError}</p>}
       <GroceryRecipesSection
         recipes={groceryRecipes}
         onRemoveRecipe={handleRemoveGroceryRecipe}

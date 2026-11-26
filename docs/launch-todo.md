@@ -26,7 +26,7 @@ Scope: single-user MVP, shared recipes and favorites on desktop and iPhone. Host
 - [x] Serialize initial favorite migration and toggles within a page; add browser tests for cleanup notifications across tabs.
 - [x] Handle malformed/unavailable browser-storage reads with raw download, retry, and confirmed single-entry reset.
 - [x] Cache only valid snapshots and reject resets when the stored data has changed.
-- [ ] Handle grocery write failures consistently, including partial multi-entry updates.
+- [x] Save grocery items and selections together; report write failures without losing state or navigating away.
 - [ ] Fix grocery item ownership after editing/removing a contributing recipe.
 - [ ] Return consistent JSON errors from remaining database operations; test concurrent writes/deletes.
 - [ ] Display actionable validation/conflict messages from API clients.

@@ -1,469 +1,217 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-    addIngredientsToGroceryList,
-    addRecipeSlugToGroceryList,
-    clearCheckedGroceryItems,
-    clearGroceryRecipeSlugs,
-    getGroceryList,
-    getGroceryRecipeSlugs,
-    isRecipeInGroceryList,
-    removeIngredientsFromGroceryList,
-    removeRecipeFromGroceryList,
-    removeRecipeSlugFromGroceryList,
-    subscribeToGroceryRecipeSlugs,
-    toggleGroceryItemChecked,
+    addRecipeToGroceryList, clearCheckedGroceryItems, clearGroceryList,
+    getGroceryActionError, getGroceryList, getGroceryRecipeSlugs, isRecipeInGroceryList,
+    removeRecipeFromGroceryList, subscribeToGroceryList, subscribeToGroceryRecipeSlugs,
     toggleGroceryItemsChecked,
 } from "@/lib/groceryList";
+import { BrowserStorageError, GROCERY_STORAGE_KEY, resetDamagedBrowserEntry } from "@/lib/browserStorage";
 
+const rice = { amount: 1, unit: "cup", name: "rice" };
+const milk = { amount: 2, unit: "cups", name: "milk" };
 const storage = new Map<string, string>();
+const setItem = vi.fn((key: string, value: string) => { storage.set(key, value); });
+const removeItem = vi.fn((key: string) => { storage.delete(key); });
 
-vi.stubGlobal("localStorage", {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-        storage.set(key, value);
-    },
-    removeItem: (key: string) => {
-        storage.delete(key);
-    },
-    clear: () => {
-        storage.clear();
-    },
+beforeEach(() => {
+    storage.clear();
+    setItem.mockReset().mockImplementation((key, value) => { storage.set(key, value); });
+    removeItem.mockClear();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem, removeItem });
 });
 
-describe("groceryList", () => {
-    beforeEach(() => {
-        storage.clear();
-    });
+function seedLegacy() {
+    storage.set("grocery-list", JSON.stringify([{ ...rice, checked: true, note: "keep" }]));
+    storage.set("grocery-recipe-slugs", '["rice"]');
+}
 
-    it("adds new grocery items as unchecked", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-        ]);
+it("returns stable empty snapshots without writing", () => {
+    expect(getGroceryList()).toEqual([]);
+    expect(getGroceryRecipeSlugs()).toEqual([]);
+    expect(getGroceryList()).toBe(getGroceryList());
+    expect(getGroceryRecipeSlugs()).toBe(getGroceryRecipeSlugs());
+    expect(setItem).not.toHaveBeenCalled();
+});
 
-        expect(getGroceryList()).toEqual([
-            expect.objectContaining({
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-                checked: false,
-            }),
-        ]);
-    });
+it("migrates on the first successful action, preserving legacy originals and item fields", () => {
+    seedLegacy();
+    const original = [...storage];
+    expect(getGroceryList()).toEqual([{ ...rice, checked: true, note: "keep", id: "legacy-0" }]);
+    expect(setItem).not.toHaveBeenCalled();
+    addRecipeToGroceryList("milk", [milk]);
+    expect(getGroceryList()).toEqual([
+        { ...rice, checked: true, note: "keep", id: "legacy-0" },
+        expect.objectContaining({ ...milk, checked: false }),
+    ]);
+    expect(getGroceryRecipeSlugs()).toEqual(["rice", "milk"]);
+    for (const [key, raw] of original) expect(storage.get(key)).toBe(raw);
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(removeItem).not.toHaveBeenCalled();
+});
 
-    it("returns an empty grocery list when nothing is stored", () => {
-        expect(getGroceryList()).toEqual([]);
-    });
+it("gives legacy entries distinct stable ids even if their old ids collided", () => {
+    storage.set("grocery-list", JSON.stringify([{ ...rice, id: "same" }, { ...rice, id: "same" }]));
+    const items = getGroceryList();
+    expect(new Set(items.map((item) => item.id)).size).toBe(2);
+    toggleGroceryItemsChecked([items[0].id]);
+    expect(getGroceryList().map((item) => item.checked)).toEqual([true, false]);
+});
 
-    it("adds missing fields to grocery items from older storage data", () => {
-        storage.set(
-            "grocery-list",
-            JSON.stringify([
-                {
-                    amount: 1,
-                    unit: "cup",
-                    name: "rice",
-                },
-            ])
-        );
+it("does not duplicate ingredients or selections when the same recipe is added again", () => {
+    addRecipeToGroceryList("rice", [rice]);
+    addRecipeToGroceryList("rice", [milk]);
+    expect(getGroceryList()).toEqual([expect.objectContaining({ ...rice, checked: false })]);
+    expect(getGroceryRecipeSlugs()).toEqual(["rice"]);
+    expect(isRecipeInGroceryList("rice")).toBe(true);
+    expect(isRecipeInGroceryList("missing")).toBe(false);
+    expect(setItem).toHaveBeenCalledTimes(1);
+});
 
-        const groceryList = getGroceryList();
+it("notifies both subscribers only after items and selections are saved together", () => {
+    const observe = () => ({ items: getGroceryList().length, slugs: getGroceryRecipeSlugs() });
+    const listListener = vi.fn(observe);
+    const slugListener = vi.fn(observe);
+    const stopList = subscribeToGroceryList(listListener);
+    const stopSlugs = subscribeToGroceryRecipeSlugs(slugListener);
+    try {
+        addRecipeToGroceryList("rice", [rice]);
+        expect(listListener).toHaveReturnedWith({ items: 1, slugs: ["rice"] });
+        expect(slugListener).toHaveReturnedWith({ items: 1, slugs: ["rice"] });
+    } finally { stopList(); stopSlugs(); }
+    clearGroceryList();
+    expect(listListener).toHaveBeenCalledTimes(1);
+    expect(slugListener).toHaveBeenCalledTimes(1);
+});
 
-        expect(groceryList).toEqual([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-                id: "1-cup-rice-0",
-                checked: false,
-            },
-        ]);
-    });
+it("removes only one recipe contribution and selection", () => {
+    addRecipeToGroceryList("rice", [rice]);
+    addRecipeToGroceryList("dinner", [rice, milk]);
+    removeRecipeFromGroceryList("rice", [rice]);
+    expect(getGroceryList().map(({ name }) => name)).toEqual(["rice", "milk"]);
+    expect(getGroceryRecipeSlugs()).toEqual(["dinner"]);
+    const saved = storage.get(GROCERY_STORAGE_KEY);
+    removeRecipeFromGroceryList("rice", [rice]);
+    expect(storage.get(GROCERY_STORAGE_KEY)).toBe(saved);
+});
 
-    it("adds multiple grocery items", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-            {
-                amount: 2,
-                unit: "tbsp",
-                name: "soy sauce",
-            },
-        ]);
+it("checks a combined row together, leaves other items alone, and unchecks together", () => {
+    addRecipeToGroceryList("dinner", [rice, rice, milk]);
+    const ids = getGroceryList().slice(0, 2).map(({ id }) => id);
+    toggleGroceryItemsChecked([ids[0]]);
+    toggleGroceryItemsChecked(ids);
+    expect(getGroceryList().map(({ checked }) => checked)).toEqual([true, true, false]);
+    toggleGroceryItemsChecked(ids);
+    expect(getGroceryList().every(({ checked }) => !checked)).toBe(true);
+});
 
-        const groceryList = getGroceryList();
+it("clears purchased items while retaining unchecked items and recipe selections", () => {
+    addRecipeToGroceryList("dinner", [rice, milk]);
+    const original = getGroceryList();
+    clearCheckedGroceryItems();
+    expect(getGroceryList()).toEqual(original);
+    toggleGroceryItemsChecked([original[0].id]);
+    clearCheckedGroceryItems();
+    expect(getGroceryList()).toEqual([expect.objectContaining(milk)]);
+    expect(getGroceryRecipeSlugs()).toEqual(["dinner"]);
+});
 
-        expect(groceryList).toHaveLength(2);
+it("clear writes an empty record so retained legacy items and selections cannot reappear", () => {
+    seedLegacy();
+    clearGroceryList();
+    expect(getGroceryList()).toEqual([]);
+    expect(getGroceryRecipeSlugs()).toEqual([]);
+    expect(JSON.parse(storage.get(GROCERY_STORAGE_KEY)!)).toEqual({ version: 1, items: [], recipeSlugs: [] });
+    expect(storage.get("grocery-recipe-slugs")).toBe('["rice"]');
+    storage.set("grocery-list", "damaged old entry");
+    expect(getGroceryList()).toEqual([]);
+});
 
-        expect(groceryList).toEqual([
-            expect.objectContaining({
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-                checked: false,
-            }),
-            expect.objectContaining({
-                amount: 2,
-                unit: "tbsp",
-                name: "soy sauce",
-                checked: false,
-            }),
-        ]);
-    });
-
-    it("marks a grocery item as checked", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-        ]);
-
-        const [groceryItem] = getGroceryList();
-
-        const updatedGroceryList = toggleGroceryItemChecked(
-            groceryItem.id
-        );
-
-        expect(updatedGroceryList[0].checked).toBe(true);
-        expect(getGroceryList()[0].checked).toBe(true);
-    });
-
-    it("marks a checked grocery item as unchecked", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-        ]);
-
-        const [groceryItem] = getGroceryList();
-
-        toggleGroceryItemChecked(groceryItem.id);
-
-        const updatedGroceryList = toggleGroceryItemChecked(
-            groceryItem.id
-        );
-
-        expect(updatedGroceryList[0].checked).toBe(false);
-        expect(getGroceryList()[0].checked).toBe(false);
-    });
-
-    it("marks multiple grocery items as checked", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-            {
-                amount: 2,
-                unit: "cups",
-                name: "rice",
-            },
-        ]);
-
-        const groceryList = getGroceryList();
-        const itemIds = groceryList.map((item) => item.id);
-
-        const updatedGroceryList = toggleGroceryItemsChecked(itemIds);
-
-        expect(
-            updatedGroceryList.every((item) => item.checked)
-        ).toBe(true);
-
-        expect(
-            getGroceryList().every((item) => item.checked)
-        ).toBe(true);
-    });
-
-    it("marks multiple checked grocery items as unchecked", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-            {
-                amount: 2,
-                unit: "cups",
-                name: "rice",
-            },
-        ]);
-
-        const groceryList = getGroceryList();
-        const itemIds = groceryList.map((item) => item.id);
-
-        toggleGroceryItemsChecked(itemIds);
-
-        const updatedGroceryList = toggleGroceryItemsChecked(itemIds);
-
-        expect(
-            updatedGroceryList.every((item) => !item.checked)
-        ).toBe(true);
-
-        expect(
-            getGroceryList().every((item) => !item.checked)
-        ).toBe(true);
-    });
-
-    it("does not change grocery items whose ids are not selected", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-            {
-                amount: 2,
-                unit: "cups",
-                name: "milk",
-            },
-        ]);
-
-        const groceryList = getGroceryList();
-        const riceItem = groceryList[0];
-        const milkItem = groceryList[1];
-
-        const updatedGroceryList = toggleGroceryItemsChecked([
-            riceItem.id,
-        ]);
-
-        expect(updatedGroceryList[0].checked).toBe(true);
-        expect(updatedGroceryList[1].checked).toBe(false);
-
-        expect(
-            updatedGroceryList[1].id
-        ).toBe(milkItem.id);
-    });
-
-    it("removes checked grocery items", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-            {
-                amount: 2,
-                unit: "cups",
-                name: "milk",
-            },
-        ]);
-
-        const groceryList = getGroceryList();
-
-        toggleGroceryItemChecked(groceryList[0].id);
-
-        const updatedGroceryList = clearCheckedGroceryItems();
-
-        expect(updatedGroceryList).toHaveLength(1);
-        expect(updatedGroceryList[0]).toEqual(
-            expect.objectContaining({
-                amount: 2,
-                unit: "cups",
-                name: "milk",
-                checked: false,
-            })
-        );
-    });
-
-    it("persists the grocery list after clearing checked items", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-            {
-                amount: 2,
-                unit: "cups",
-                name: "milk",
-            },
-        ]);
-
-        const groceryList = getGroceryList();
-
-        toggleGroceryItemChecked(groceryList[0].id);
-        clearCheckedGroceryItems();
-
-        expect(getGroceryList()).toEqual([
-            expect.objectContaining({
-                amount: 2,
-                unit: "cups",
-                name: "milk",
-                checked: false,
-            }),
-        ]);
-    });
-
-    it("leaves the grocery list unchanged when no items are checked", () => {
-        addIngredientsToGroceryList([
-            {
-                amount: 1,
-                unit: "cup",
-                name: "rice",
-            },
-        ]);
-
-        const originalGroceryList = getGroceryList();
-
-        const updatedGroceryList = clearCheckedGroceryItems();
-
-        expect(updatedGroceryList).toEqual(originalGroceryList);
-        expect(getGroceryList()).toEqual(originalGroceryList);
-    });
-
-    it("returns an empty recipe slug list when nothing is stored", () => {
-        expect(getGroceryRecipeSlugs()).toEqual([]);
-    });
-
-    it("adds a recipe slug to grocery storage", () => {
-        addRecipeSlugToGroceryList("chicken-rice");
-
-        expect(getGroceryRecipeSlugs()).toEqual([
-            "chicken-rice",
-        ]);
-    });
-
-    it("does not add a duplicate grocery recipe slug", () => {
-        addRecipeSlugToGroceryList("chicken-rice");
-        addRecipeSlugToGroceryList("chicken-rice");
-
-        expect(getGroceryRecipeSlugs()).toEqual([
-            "chicken-rice",
-        ]);
-    });
-
-    it("removes a recipe slug from grocery storage", () => {
-        addRecipeSlugToGroceryList("chicken-rice");
-        addRecipeSlugToGroceryList("garden-salad");
-
-        removeRecipeSlugFromGroceryList("chicken-rice");
-
-        expect(getGroceryRecipeSlugs()).toEqual([
-            "garden-salad",
-        ]);
-    });
-
-    it("clears all grocery recipe slugs", () => {
-        addRecipeSlugToGroceryList("chicken-rice");
-        addRecipeSlugToGroceryList("garden-salad");
-
-        clearGroceryRecipeSlugs();
-
-        expect(getGroceryRecipeSlugs()).toEqual([]);
-    });
-
-    it("removes only one matching occurrence of a shared ingredient", () => {
-        const sharedIngredient = {
-            amount: 1,
-            unit: "cup",
-            name: "rice",
+describe.each(["legacy", "current"])("failed writes with %s data", (format) => {
+    it.each(["add", "remove", "check", "clear purchased", "clear all"])("preserves all data and snapshots after failed %s, then allows retry", (action) => {
+        seedLegacy();
+        if (format === "current") addRecipeToGroceryList("milk", [milk]);
+        const items = getGroceryList();
+        const slugs = getGroceryRecipeSlugs();
+        const original = [...storage];
+        const actions: Record<string, () => void> = {
+            add: () => addRecipeToGroceryList("new", [rice]),
+            remove: () => removeRecipeFromGroceryList("rice", [rice]),
+            check: () => toggleGroceryItemsChecked([items[0].id]),
+            "clear purchased": clearCheckedGroceryItems,
+            "clear all": clearGroceryList,
         };
-
-        addIngredientsToGroceryList([
-            sharedIngredient,
-            sharedIngredient,
-            {
-                amount: 2,
-                unit: "cups",
-                name: "milk",
-            },
-        ]);
-
-        removeIngredientsFromGroceryList([
-            sharedIngredient,
-        ]);
-
-        const groceryList = getGroceryList();
-
-        expect(groceryList).toHaveLength(2);
-
-        expect(
-            groceryList.filter((item) => item.name === "rice")
-        ).toHaveLength(1);
-
-        expect(groceryList).toContainEqual(
-            expect.objectContaining({
-                amount: 2,
-                unit: "cups",
-                name: "milk",
-            })
-        );
-    });
-
-    it("removes a recipe's ingredients and grocery slug together", () => {
-        const chickenIngredients = [
-            {
-                amount: 1,
-                unit: "lb",
-                name: "chicken",
-            },
-        ];
-
-        const saladIngredients = [
-            {
-                amount: 1,
-                unit: "head",
-                name: "lettuce",
-            },
-        ];
-
-        addIngredientsToGroceryList([
-            ...chickenIngredients,
-            ...saladIngredients,
-        ]);
-
-        addRecipeSlugToGroceryList("chicken-recipe");
-        addRecipeSlugToGroceryList("salad-recipe");
-
-        removeRecipeFromGroceryList(
-            "chicken-recipe",
-            chickenIngredients
-        );
-
-        expect(getGroceryList()).toEqual([
-            expect.objectContaining({
-                amount: 1,
-                unit: "head",
-                name: "lettuce",
-            }),
-        ]);
-
-        expect(getGroceryRecipeSlugs()).toEqual([
-            "salad-recipe",
-        ]);
-    });
-
-    it("reports whether a recipe is in the grocery list", () => {
-        addRecipeSlugToGroceryList("chicken-rice");
-
-        expect(isRecipeInGroceryList("chicken-rice")).toBe(true);
-        expect(isRecipeInGroceryList("garden-salad")).toBe(false);
-    });
-
-    it("notifies subscribers when grocery recipe slugs change", () => {
         const listener = vi.fn();
-
-        const unsubscribe = subscribeToGroceryRecipeSlugs(listener);
-
-        addRecipeSlugToGroceryList("chicken-rice");
-
-        expect(listener).toHaveBeenCalledTimes(1);
-
-        unsubscribe();
-
-        addRecipeSlugToGroceryList("garden-salad");
-
-        expect(listener).toHaveBeenCalledTimes(1);
+        const stop = subscribeToGroceryList(listener);
+        try {
+            setItem.mockImplementationOnce(() => { throw new DOMException("Full", "QuotaExceededError"); });
+            expect(actions[action]).toThrow("was not saved because browser storage is full");
+            expect([...storage]).toEqual(original);
+            expect(getGroceryList()).toBe(items);
+            expect(getGroceryRecipeSlugs()).toBe(slugs);
+            expect(listener).not.toHaveBeenCalled();
+            actions[action]();
+            expect(listener).toHaveBeenCalledTimes(1);
+            expect([...storage]).not.toEqual(original);
+        } finally { stop(); }
     });
+});
+
+it.each(["grocery-list", "grocery-recipe-slugs", GROCERY_STORAGE_KEY])("refuses to overwrite damaged %s, including on clear", (key) => {
+    storage.set(key, "{broken");
+    expect(() => addRecipeToGroceryList("rice", [rice])).toThrow(BrowserStorageError);
+    expect(clearGroceryList).toThrow(BrowserStorageError);
+    expect(setItem).not.toHaveBeenCalled();
+    expect(storage.get(key)).toBe("{broken");
+});
+
+it.each([
+    { version: 2, items: [], recipeSlugs: [] },
+    { version: 1, items: [{ ...rice }], recipeSlugs: [] },
+    { version: 1, items: [{ ...rice, id: "x", checked: false }, { ...milk, id: "x", checked: true }], recipeSlugs: [] },
+    { version: 1, items: [], recipeSlugs: ["rice", "rice"] },
+])("rejects unsupported or unsafe combined data without falling back to old entries: %j", (value) => {
+    seedLegacy();
+    const raw = JSON.stringify(value);
+    storage.set(GROCERY_STORAGE_KEY, raw);
+    for (let i = 0; i < 2; i++) {
+        expect(getGroceryList).toThrow(BrowserStorageError);
+        expect(getGroceryRecipeSlugs).toThrow(BrowserStorageError);
+    }
+    expect(storage.get(GROCERY_STORAGE_KEY)).toBe(raw);
+    expect(setItem).not.toHaveBeenCalled();
+});
+
+it("reads the latest stored record before applying an action", () => {
+    addRecipeToGroceryList("rice", [rice]);
+    const otherTab = { version: 1, items: [{ ...milk, id: "other", checked: false }], recipeSlugs: ["milk"] };
+    storage.set(GROCERY_STORAGE_KEY, JSON.stringify(otherTab));
+    addRecipeToGroceryList("rice", [rice]);
+    expect(getGroceryRecipeSlugs()).toEqual(["milk", "rice"]);
+    expect(getGroceryList().map(({ name }) => name)).toEqual(["milk", "rice"]);
+});
+
+it("reset of the combined entry does not resurrect legacy data or touch unrelated entries", () => {
+    seedLegacy();
+    storage.set("saved-recipes", "[]");
+    const original = [...storage];
+    storage.set(GROCERY_STORAGE_KEY, "{broken");
+    const error = new BrowserStorageError(GROCERY_STORAGE_KEY, "invalid", "{broken");
+    setItem.mockImplementationOnce(() => { throw new Error("Blocked"); });
+    expect(() => resetDamagedBrowserEntry(error)).toThrow("was not reset");
+    expect(storage.get(GROCERY_STORAGE_KEY)).toBe("{broken");
+    resetDamagedBrowserEntry(error);
+    expect(getGroceryList()).toEqual([]);
+    expect(getGroceryRecipeSlugs()).toEqual([]);
+    for (const [key, raw] of original) expect(storage.get(key)).toBe(raw);
+    expect(() => resetDamagedBrowserEntry(error)).toThrow("data changed");
+});
+
+it("shows actionable messages for blocked writes and damaged reads without exposing raw error text", () => {
+    setItem.mockImplementationOnce(() => { throw new DOMException("internal", "SecurityError"); });
+    try { addRecipeToGroceryList("rice", [rice]); } catch (error) {
+        expect(getGroceryActionError(error)).toContain("Allow browser storage");
+        expect(getGroceryActionError(error)).not.toContain("internal");
+    }
+    expect(getGroceryActionError(new BrowserStorageError(GROCERY_STORAGE_KEY, "invalid", "secret"))).toContain("Reload to open data recovery");
+    expect(getGroceryActionError(new BrowserStorageError(GROCERY_STORAGE_KEY, "unavailable"))).toContain("Nothing was changed");
 });

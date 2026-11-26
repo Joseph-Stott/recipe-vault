@@ -42,9 +42,9 @@ export default function ErrorPage({ error, retry, reset }: { error: unknown; ret
                     <button className={buttonClass} onClick={() => { setActionError(null); recover(); }}>Retry</button>
                     {canReset && (
                         <>
-                            <p>Reset removes only this local entry. Anything not saved elsewhere will need to be recovered from your download.</p>
+                            <p>Reset clears only this local entry. Anything not saved elsewhere will need to be recovered from your download.</p>
                             <button className={buttonClass} onClick={() => {
-                                if (!confirm(`Reset ${label.toLowerCase()} in this browser? This removes this local entry only. Download its original data first; records not in the database may otherwise be lost.`)) return;
+                                if (!confirm(`Reset ${label.toLowerCase()} in this browser? This clears this local entry only. Download its original data first; records not in the database may otherwise be lost.`)) return;
                                 try {
                                     resetDamagedBrowserEntry(storageError);
                                     recover();

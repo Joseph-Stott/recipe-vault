@@ -12,7 +12,7 @@ Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test
 | Validation | Shared runtime validation for create, update, and import; malformed JSON returns 400 | Update/import database failures still need consistent JSON responses |
 | Form | Typed amounts convert to numbers; invalid quantities and cookbook pages are rejected | Use decimal quantities; fractions such as `1/2` are not parsed |
 | Favorites | Database-backed toggle; confirmed legacy copies retire after one import attempt per visit | Concurrent requests across devices still need server-side handling; missing-recipe favorites stay pending |
-| Grocery list | Browser-local selection, aggregation, purchased-item tracking; unreadable-data recovery | No cross-device sync; ownership and write-failure handling need work |
+| Grocery list | Browser-local selection, aggregation, purchased-item tracking; recovery and atomic saves with retryable errors | No cross-device sync; ingredient ownership still needs work |
 | Search | Title, ingredients, time category; case/spacing normalization | All recipes load client-side, appropriate for current small scope |
 | Backup | JSON export of recipes and favorite slugs | No general restore; grocery state is not included |
 | iPhone | Manifest, icons, dark presentation, responsive layouts | No offline support; real Safari/Home Screen verification remains |
@@ -31,7 +31,9 @@ Historical deletions cannot be inferred from absence alone. A browser copy whose
 
 localStorage belongs to an origin as well as a browser/device. A hosted URL cannot read recipes stored under localhost. Deployment needs an explicit export/restore or database transfer procedure, not just the existing homepage import button.
 
-Unreadable active browser data opens a recovery screen identifying the affected entry. The screen offers an untouched-data download, a local retry, and an explicitly confirmed reset of that entry. Reset checks that the entry has not changed since the error. Blocked storage offers retry without pretending the data is empty or allowing a reset. This handles rendering-time reads; it does not make multi-step browser writes atomic.
+Unreadable active browser data opens a recovery screen identifying the affected entry. The screen offers an untouched-data download, a local retry, and an explicitly confirmed reset of that entry. Reset checks that the entry has not changed since the error. Blocked storage offers retry without pretending the data is empty or allowing a reset.
+
+Grocery mutations save items and recipe selections together in one versioned entry. Write failure leaves prior state intact and shows an error without navigating away. Legacy grocery entries migrate on the first successful action and remain untouched but inactive afterward. Clear and recovery reset write an empty combined record to prevent legacy fallback. Storage events update other open tabs. This prevents partial writes within an action; it does not serialize simultaneous read-modify-write actions across tabs or synchronize devices.
 
 ## Changes From This Review
 
@@ -62,8 +64,8 @@ The November 13 verification passed preflight, including the production build, 2
 
 ### Data Lifecycle
 
-1. **Browser write failures still need consistent handling.** Migration failures and explicit recovery resets report errors, but grocery mutations can still fail midway through separate storage writes. Preserve useful state and show actionable errors before expanding persistence.
-2. **Grocery ownership is inferred from current ingredients.** Editing a recipe after adding it can leave old ingredients behind when removing it. Track source recipe identity on grocery items before changing persistence.
+1. **Grocery ownership is inferred from current ingredients.** Editing a recipe after adding it can leave old ingredients behind when removing it. Track source recipe identity on grocery items before changing persistence.
+2. **Simultaneous grocery writes across tabs can overwrite each other.** A single action saves atomically and tabs receive updates, but read-modify-write is not a cross-tab transaction. Design conflict handling with the grocery persistence/sync decision.
 
 ### API And User Experience
 
@@ -88,7 +90,7 @@ Single-user scope avoids account administration and multi-tenant ownership, but 
 
 ## Recommended Development Order
 
-1. Handle remaining grocery write failures and fix grocery ownership after recipe edits.
+1. Fix grocery ownership after recipe edits.
 2. Standardize remaining API errors and concurrency handling, then expose useful messages in the UI.
 3. Add CI and a disposable-Postgres integration suite covering create/edit/delete/import/export. Keep mock-based browser tests as the faster separate layer.
 4. Implement a validated restore/transfer path and demonstrate recovery. Keep schema/import changes in their own reviewable commits.

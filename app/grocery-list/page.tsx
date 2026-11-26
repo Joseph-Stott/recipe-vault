@@ -2,7 +2,6 @@
 import {
     clearGroceryList,
     getGroceryList,
-    clearGroceryRecipeSlugs,
     toggleGroceryItemsChecked,
     clearCheckedGroceryItems,
     subscribeToGroceryList,
@@ -11,6 +10,7 @@ import {
 import { useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import BackButton from "@/components/BackButton";
+import { useGroceryAction } from "@/hooks/useGroceryAction";
 
 type DisplayGroceryItem = GroceryListItem & {
     ids: string[];
@@ -38,6 +38,7 @@ function formatUnit(amount: number | "", unit: string) {
 
 export default function GroceryListPage() {
     const router = useRouter();
+    const { groceryActionError, runGroceryAction } = useGroceryAction();
 
     const groceryList = useSyncExternalStore(
         subscribeToGroceryList,
@@ -89,6 +90,7 @@ export default function GroceryListPage() {
                 <h1 className="text-2xl">
                     Grocery List
                 </h1>
+                {groceryActionError && <p role="alert" className="text-sm text-red-300">{groceryActionError}</p>}
 
                 {combinedGroceryList.length === 0 && (
                     <p className="text-zinc-400">
@@ -109,9 +111,7 @@ export default function GroceryListPage() {
                         if (!confirmed) {
                             return;
                         }
-                        clearGroceryList();
-                        clearGroceryRecipeSlugs();
-                        router.push("/");
+                        if (runGroceryAction(clearGroceryList)) router.push("/");
                     }}
                     >
                     🗑️
@@ -125,7 +125,7 @@ export default function GroceryListPage() {
                                         type="checkbox"
                                         checked={ingredient.checked}
                                         onChange={() => {
-                                            toggleGroceryItemsChecked(ingredient.ids);
+                                            runGroceryAction(() => toggleGroceryItemsChecked(ingredient.ids));
                                         }}
                                     />
                                     <span className={ingredient.checked ? "line-through text-zinc-500" : ""}>
@@ -146,7 +146,7 @@ export default function GroceryListPage() {
                                     return;
                                 }
 
-                                clearCheckedGroceryItems();
+                                runGroceryAction(clearCheckedGroceryItems);
                             }}
                         >
                             Clear Purchased Items

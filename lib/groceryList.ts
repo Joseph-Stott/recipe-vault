@@ -1,251 +1,156 @@
-import { Ingredient } from "@/types/recipe";
-import { isStoredGroceryList, isStoredSlugList, parseBrowserValue, readBrowserValue } from "@/lib/browserStorage";
+import type { Ingredient } from "@/types/recipe";
+import {
+    BrowserStorageError,
+    GROCERY_STORAGE_KEY,
+    isStoredGroceryList,
+    isStoredGroceryState,
+    isStoredSlugList,
+    parseBrowserValue,
+    readBrowserValue,
+} from "@/lib/browserStorage";
 
-export type GroceryListItem = Ingredient & {
-    id: string;
-    checked: boolean;
-};
+export type GroceryListItem = Ingredient & { id: string; checked: boolean };
+type GroceryState = { version: 1; items: GroceryListItem[]; recipeSlugs: string[] };
 
-const EMPTY_GROCERY_LIST: GroceryListItem[] = [];
+let cachedKey: string | undefined;
+let cachedState: GroceryState;
+const listeners = new Set<() => void>();
 
-let cachedGroceryListJson: string | null | undefined;
-let cachedGroceryList: GroceryListItem[] = EMPTY_GROCERY_LIST;
-
-const EMPTY_GROCERY_RECIPE_SLUGS: string[] = [];
-
-let cachedGroceryRecipeSlugsJson: string | null | undefined;
-let cachedGroceryRecipeSlugs: string[] = EMPTY_GROCERY_RECIPE_SLUGS;
-
-type GroceryListListener = () => void;
-
-const groceryListListeners = new Set<GroceryListListener>();
-
-export function subscribeToGroceryList(
-    listener: GroceryListListener
-) {
-    groceryListListeners.add(listener);
-
+export function subscribeToGroceryList(listener: () => void) {
+    listeners.add(listener);
+    const onStorage = (event: StorageEvent) => {
+        if (event.storageArea === localStorage && (event.key === null ||
+            [GROCERY_STORAGE_KEY, "grocery-list", "grocery-recipe-slugs"].includes(event.key))) listener();
+    };
+    if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
     return () => {
-        groceryListListeners.delete(listener);
+        listeners.delete(listener);
+        if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
     };
 }
 
-function notifyGroceryListListeners() {
-    groceryListListeners.forEach((listener) => listener());
-}
+export const subscribeToGroceryRecipeSlugs = subscribeToGroceryList;
 
-type GroceryRecipeListener = () => void;
+function getGroceryState(): GroceryState {
+    const raw = readBrowserValue(GROCERY_STORAGE_KEY);
+    if (raw !== null) {
+        const key = `current:${raw}`;
+        if (key === cachedKey) return cachedState;
+        const state = parseBrowserValue<GroceryState>(GROCERY_STORAGE_KEY, raw, isStoredGroceryState);
+        cachedState = state;
+        cachedKey = key;
+        return state;
+    }
 
-const groceryRecipeListeners = new Set<GroceryRecipeListener>();
-
-export function subscribeToGroceryRecipeSlugs(
-    listener: GroceryRecipeListener
-) {
-    groceryRecipeListeners.add(listener);
-
-    return () => {
-        groceryRecipeListeners.delete(listener);
+    // Read-only compatibility: a successful user action performs the migration.
+    // Retain the original entries untouched; never merge them into a current record.
+    const itemsRaw = readBrowserValue("grocery-list");
+    const slugsRaw = readBrowserValue("grocery-recipe-slugs");
+    const key = `legacy:${JSON.stringify([itemsRaw, slugsRaw])}`;
+    if (key === cachedKey) return cachedState;
+    const items = itemsRaw === null ? [] : parseBrowserValue<(Ingredient & { id?: string; checked?: boolean })[]>(
+        "grocery-list", itemsRaw, isStoredGroceryList);
+    const slugs = slugsRaw === null ? [] : parseBrowserValue<string[]>(
+        "grocery-recipe-slugs", slugsRaw, isStoredSlugList);
+    const state: GroceryState = {
+        version: 1,
+        items: items.map((item, index) => ({
+            ...item,
+            // Old ids are not guaranteed unique. Stable migration ids prevent a
+            // checkbox from accidentally selecting another older item.
+            id: `legacy-${index}`,
+            checked: item.checked ?? false,
+        })),
+        recipeSlugs: [...new Set(slugs)],
     };
+    cachedState = state;
+    cachedKey = key;
+    return state;
 }
 
-function notifyGroceryRecipeListeners() {
-    groceryRecipeListeners.forEach((listener) => listener());
+class GroceryWriteError extends Error {
+    constructor(error: unknown) {
+        const quota = error instanceof Error && error.name === "QuotaExceededError";
+        super(quota
+            ? "Your grocery change was not saved because browser storage is full. Free space for this site, then try the action again."
+            : "Your grocery change was not saved. Allow browser storage for this site, then try the action again.");
+    }
+}
+
+export function getGroceryActionError(error: unknown): string {
+    if (error instanceof BrowserStorageError) {
+        return error.reason === "invalid"
+            ? "Your grocery data could not be read. Nothing was changed. Reload to open data recovery."
+            : "Browser storage could not be accessed. Nothing was changed. Allow storage for this site, then try again.";
+    }
+    return error instanceof GroceryWriteError ? error.message : "The grocery action could not be completed. Please reload and try again.";
+}
+
+function saveGroceryState(state: GroceryState) {
+    try {
+        // Ingredients and selections commit together in one storage operation.
+        // Keep an empty record on clear so retained legacy entries stay inactive.
+        localStorage.setItem(GROCERY_STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+        throw new GroceryWriteError(error);
+    }
+    listeners.forEach((listener) => listener());
 }
 
 export function getGroceryList(): GroceryListItem[] {
-    const storedGroceryList = readBrowserValue("grocery-list");
-
-    // Reuse the previous snapshot until the stored data actually changes.
-    if (storedGroceryList === cachedGroceryListJson) {
-        return cachedGroceryList;
-    }
-
-    if (storedGroceryList === null) {
-        cachedGroceryList = EMPTY_GROCERY_LIST;
-        cachedGroceryListJson = storedGroceryList;
-        return cachedGroceryList;
-    }
-
-    const parsedGroceryList = parseBrowserValue<(Ingredient & { id?: string; checked?: boolean })[]>(
-        "grocery-list", storedGroceryList, isStoredGroceryList
-    );
-
-    cachedGroceryList = parsedGroceryList.map(
-        (
-            ingredient: Ingredient & {
-                id?: string;
-                checked?: boolean;
-            },
-            index: number
-        ) => ({
-            ...ingredient,
-            id:
-                ingredient.id ??
-                `${ingredient.amount}-${ingredient.unit}-${ingredient.name}-${index}`,
-            checked: ingredient.checked ?? false,
-        })
-    );
-
-    cachedGroceryListJson = storedGroceryList;
-    return cachedGroceryList;
+    return getGroceryState().items;
 }
-
-export function addIngredientsToGroceryList(ingredients: Ingredient[]) {
-    const currentGroceryList = getGroceryList();
-
-    const newGroceryItems: GroceryListItem[] = ingredients.map((ingredient) => ({
-        ...ingredient,
-        id: crypto.randomUUID(),
-        checked: false,
-    }));
-
-    const updatedGroceryList = [...currentGroceryList, ...newGroceryItems];
-
-    localStorage.setItem("grocery-list", JSON.stringify(updatedGroceryList));
-    notifyGroceryListListeners();
-};
-
-export function toggleGroceryItemChecked(id: string) {
-    const currentGroceryList = getGroceryList();
-
-    const updatedGroceryList = currentGroceryList.map((ingredient) => {
-        if (ingredient.id !== id) {
-            return ingredient;
-        }
-
-        return {
-            ...ingredient,
-            checked: !ingredient.checked,
-        };
-    });
-
-    localStorage.setItem("grocery-list", JSON.stringify(updatedGroceryList));
-    notifyGroceryListListeners();
-
-    return updatedGroceryList;
-}
-
-export function toggleGroceryItemsChecked(ids: string[]) {
-    const currentGroceryList = getGroceryList();
-
-    const shouldCheckItems = currentGroceryList.some(
-        (ingredient) => ids.includes(ingredient.id) && !ingredient.checked
-    );
-
-    const updatedGroceryList = currentGroceryList.map((ingredient) => {
-        if (!ids.includes(ingredient.id)) {
-            return ingredient;
-        }
-
-        return {
-            ...ingredient,
-            checked: shouldCheckItems,
-        };
-    });
-
-    localStorage.setItem("grocery-list", JSON.stringify(updatedGroceryList));
-    notifyGroceryListListeners();
-
-    return updatedGroceryList;
-}
-
-export function clearGroceryList () {
-    localStorage.removeItem("grocery-list");
-    notifyGroceryListListeners();
-};
 
 export function getGroceryRecipeSlugs(): string[] {
-    const storedGroceryList = readBrowserValue("grocery-recipe-slugs");
-
-    if (storedGroceryList === cachedGroceryRecipeSlugsJson) {
-        return cachedGroceryRecipeSlugs;
-    }
-
-    if (storedGroceryList === null) {
-        cachedGroceryRecipeSlugs = EMPTY_GROCERY_RECIPE_SLUGS;
-        cachedGroceryRecipeSlugsJson = storedGroceryList;
-        return cachedGroceryRecipeSlugs;
-    }
-
-    cachedGroceryRecipeSlugs = parseBrowserValue<string[]>("grocery-recipe-slugs", storedGroceryList, isStoredSlugList);
-    cachedGroceryRecipeSlugsJson = storedGroceryList;
-
-    return cachedGroceryRecipeSlugs;
+    return getGroceryState().recipeSlugs;
 }
 
 export function isRecipeInGroceryList(slug: string) {
     return getGroceryRecipeSlugs().includes(slug);
 }
 
-export function addRecipeSlugToGroceryList(slug: string) {
-    const currentGroceryList = getGroceryRecipeSlugs();
-
-    const inGroceryList = currentGroceryList.includes(slug);
-
-    if (inGroceryList) {
-        return;
-    }
-
-    const updatedGroceryList = [...currentGroceryList, slug];
-
-    localStorage.setItem("grocery-recipe-slugs", JSON.stringify(updatedGroceryList));
-    notifyGroceryRecipeListeners();
-}
-
-export function clearGroceryRecipeSlugs() {
-    localStorage.removeItem("grocery-recipe-slugs");
-    notifyGroceryRecipeListeners();
-}
-
-export function removeIngredientsFromGroceryList(ingredientsToRemove: Ingredient[]) {
-    const currentGroceryList = getGroceryList();
-    
-    const updatedGroceryList = [...currentGroceryList];
-
-    // Remove only the first matching occurrence so shared ingredients
-    // from other recipes remain in the grocery list
-    ingredientsToRemove.forEach((ingredientToRemove) => {
-        const indexToRemove = updatedGroceryList.findIndex(
-            (ingredient) =>
-                ingredient.amount === ingredientToRemove.amount &&
-                ingredient.unit === ingredientToRemove.unit &&
-                ingredient.name === ingredientToRemove.name
-        );
-
-        if (indexToRemove !== -1) {
-            updatedGroceryList.splice(indexToRemove, 1);
-        }
+export function addRecipeToGroceryList(slug: string, ingredients: Ingredient[]) {
+    const state = getGroceryState();
+    if (state.recipeSlugs.includes(slug)) return;
+    saveGroceryState({
+        ...state,
+        items: [...state.items, ...ingredients.map((ingredient) => ({
+            ...ingredient, id: crypto.randomUUID(), checked: false,
+        }))],
+        recipeSlugs: [...state.recipeSlugs, slug],
     });
-
-    localStorage.setItem("grocery-list", JSON.stringify(updatedGroceryList));
-    notifyGroceryListListeners();
-}
-
-export function removeRecipeSlugFromGroceryList(slug: string) {
-    const currentGroceryRecipeSlugs = getGroceryRecipeSlugs();
-
-    const updatedGroceryRecipeSlugs = currentGroceryRecipeSlugs.filter(
-        (recipeSlug) => recipeSlug !== slug
-    );
-
-    localStorage.setItem("grocery-recipe-slugs", JSON.stringify(updatedGroceryRecipeSlugs));
-    notifyGroceryRecipeListeners();
 }
 
 export function removeRecipeFromGroceryList(slug: string, ingredients: Ingredient[]) {
-    removeIngredientsFromGroceryList(ingredients);
-    removeRecipeSlugFromGroceryList(slug);
+    const state = getGroceryState();
+    if (!state.recipeSlugs.includes(slug)) return;
+    const items = [...state.items];
+    for (const ingredient of ingredients) {
+        const index = items.findIndex((item) => item.amount === ingredient.amount &&
+            item.unit === ingredient.unit && item.name === ingredient.name);
+        if (index !== -1) items.splice(index, 1);
+    }
+    saveGroceryState({ ...state, items, recipeSlugs: state.recipeSlugs.filter((value) => value !== slug) });
+}
+
+export function toggleGroceryItemsChecked(ids: string[]) {
+    const state = getGroceryState();
+    const selected = new Set(ids);
+    const checked = state.items.some((item) => selected.has(item.id) && !item.checked);
+    const items = state.items.map((item) => selected.has(item.id) ? { ...item, checked } : item);
+    saveGroceryState({ ...state, items });
+    return items;
 }
 
 export function clearCheckedGroceryItems() {
-    const currentGroceryList = getGroceryList();
+    const state = getGroceryState();
+    const items = state.items.filter((item) => !item.checked);
+    saveGroceryState({ ...state, items });
+    return items;
+}
 
-    const updatedGroceryList = currentGroceryList.filter(
-        (ingredient) => !ingredient.checked
-    );
-
-    localStorage.setItem("grocery-list", JSON.stringify(updatedGroceryList));
-    notifyGroceryListListeners();
-
-    return updatedGroceryList;
+export function clearGroceryList() {
+    // Validate/read first: damaged data requires explicit recovery confirmation.
+    getGroceryState();
+    saveGroceryState({ version: 1, items: [], recipeSlugs: [] });
 }

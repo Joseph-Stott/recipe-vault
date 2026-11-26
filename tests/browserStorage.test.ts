@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BrowserStorageError, resetDamagedBrowserEntry } from "@/lib/browserStorage";
+import { BrowserStorageError, GROCERY_STORAGE_KEY, resetDamagedBrowserEntry } from "@/lib/browserStorage";
 import { getSavedRecipes } from "@/lib/recipeStorage";
 import { getFavoriteRecipeSlugs } from "@/lib/favorites";
 import { getGroceryList, getGroceryRecipeSlugs } from "@/lib/groceryList";
@@ -47,7 +47,8 @@ describe.each(readers)("%s recovery", (key, read) => {
         getItem.mockImplementation(() => { throw new Error("Blocked"); });
         expect(read).toThrow(BrowserStorageError);
         try { read(); } catch (error) {
-            expect(error).toMatchObject({ key, reason: "unavailable", raw: null });
+            const expectedKey = key.startsWith("grocery-") ? GROCERY_STORAGE_KEY : key;
+            expect(error).toMatchObject({ key: expectedKey, reason: "unavailable", raw: null });
         }
     });
 });

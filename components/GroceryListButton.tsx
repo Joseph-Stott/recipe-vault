@@ -1,15 +1,14 @@
 "use client";
 import { 
-    addIngredientsToGroceryList,
-    addRecipeSlugToGroceryList,
+    addRecipeToGroceryList,
     isRecipeInGroceryList,
-    removeIngredientsFromGroceryList,
-    removeRecipeSlugFromGroceryList,
+    removeRecipeFromGroceryList,
     subscribeToGroceryRecipeSlugs,
  } from "@/lib/groceryList";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { Ingredient } from "@/types/recipe";
+import { useGroceryAction } from "@/hooks/useGroceryAction";
 
 type GroceryListButtonProps = {
     slug: string;
@@ -18,6 +17,7 @@ type GroceryListButtonProps = {
 
 export default function GroceryListButton(props: GroceryListButtonProps) {
     const router  = useRouter();
+    const { groceryActionError, runGroceryAction } = useGroceryAction();
 
     const isInGroceryList = useSyncExternalStore(
         subscribeToGroceryRecipeSlugs,
@@ -26,6 +26,7 @@ export default function GroceryListButton(props: GroceryListButtonProps) {
     );
 
     return (
+        <>
         <button
             className="cursor-pointer rounded-lg border border-zinc-600 px-3 py-2 text-sm font-medium text-zinc-100 hover:bg-zinc-800"
             onClick={() => {
@@ -36,9 +37,7 @@ export default function GroceryListButton(props: GroceryListButtonProps) {
                         return;
                     } 
 
-                    removeIngredientsFromGroceryList(props.ingredients);
-                    removeRecipeSlugFromGroceryList(props.slug);
-                    router.push("/");
+                    if (runGroceryAction(() => removeRecipeFromGroceryList(props.slug, props.ingredients))) router.push("/");
                     return;
                 }
 
@@ -47,12 +46,12 @@ export default function GroceryListButton(props: GroceryListButtonProps) {
                     return;
                 } 
                 
-                addIngredientsToGroceryList(props.ingredients);
-                addRecipeSlugToGroceryList(props.slug);
-                router.push("/");
+                if (runGroceryAction(() => addRecipeToGroceryList(props.slug, props.ingredients))) router.push("/");
             }}
         >
             {isInGroceryList ? "Remove from Grocery List" : "Add to Grocery List"}
         </button>
+        {groceryActionError && <p role="alert" className="text-sm text-red-300">{groceryActionError}</p>}
+        </>
     );
 }

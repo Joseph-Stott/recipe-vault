@@ -115,3 +115,42 @@ test("a failed reset leaves the original entry available", async ({ page }) => {
     await expect(page.getByRole("main").getByRole("alert")).toContainText("was not reset");
     expect(await page.evaluate(() => localStorage.getItem("saved-recipes"))).toBe("{broken");
 });
+
+test("combined grocery recovery preserves raw data and reset cannot revive legacy groceries", async ({ page }) => {
+    const key = "recipe-vault:grocery:v1";
+    const raw = '{"version":1,"items":"damaged"}';
+    await seed(page, key, raw);
+    await page.addInitScript(() => {
+        localStorage.setItem("grocery-list", '[{"amount":1,"unit":"cup","name":"old rice"}]');
+        localStorage.setItem("grocery-recipe-slugs", '["old-rice"]');
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+            if (key === "recipe-vault:grocery:v1" && document.documentElement?.dataset.blockReset === "yes") {
+                throw new DOMException("Full", "QuotaExceededError");
+            }
+            set.call(this, key, value);
+        };
+    });
+    await page.goto("/grocery-list");
+    await expect(page.getByText(/Grocery list and recipe selections could not be read/)).toBeVisible();
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download original data" }).click();
+    expect(await readFile((await (await downloadPromise).path())!, "utf8")).toBe(raw);
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await page.getByRole("button", { name: "Reset damaged entry" }).click();
+    expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
+    await page.evaluate(() => { document.documentElement.dataset.blockReset = "yes"; });
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Reset damaged entry" }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("was not reset");
+    expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw);
+    await page.evaluate(() => { document.documentElement.dataset.blockReset = "no"; });
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Reset damaged entry" }).click();
+    await expect(page.getByText("Your grocery list is empty")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("Your grocery list is empty")).toBeVisible();
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: /Recipes in Grocery List \(0\)/ })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("grocery-recipe-slugs"))).toBe('["old-rice"]');
+});

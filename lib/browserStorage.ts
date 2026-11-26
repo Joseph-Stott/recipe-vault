@@ -1,8 +1,13 @@
+export const GROCERY_STORAGE_KEY = "recipe-vault:grocery:v1";
+
+export const EMPTY_GROCERY_STATE = { version: 1, items: [], recipeSlugs: [] } as const;
+
 export const STORAGE_LABELS = {
     "saved-recipes": "Older browser recipes",
     "favorite-list": "Older browser favorites",
     "grocery-list": "Grocery items",
     "grocery-recipe-slugs": "Grocery recipe selections",
+    [GROCERY_STORAGE_KEY]: "Grocery list and recipe selections",
     "recipe-vault:legacy-recovery:v1": "Legacy recovery archive",
 } as const;
 
@@ -46,7 +51,12 @@ export function resetDamagedBrowserEntry(error: BrowserStorageError) {
         throw new Error("This data changed since the error. Choose Retry to read the current version.");
     }
     try {
-        localStorage.removeItem(error.key);
+        if (error.key === GROCERY_STORAGE_KEY) {
+            // Keep an authoritative empty record so older grocery keys cannot reappear.
+            localStorage.setItem(error.key, JSON.stringify(EMPTY_GROCERY_STATE));
+        } else {
+            localStorage.removeItem(error.key);
+        }
     } catch {
         throw new Error("Browser storage could not be changed. The entry was not reset.");
     }
@@ -85,4 +95,16 @@ export function isStoredGroceryList(value: unknown) {
         (item.id == null || typeof item.id === "string") &&
         (item.checked == null || typeof item.checked === "boolean")
     );
+}
+
+export function isStoredGroceryState(value: unknown) {
+    if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.items) ||
+        !isStoredGroceryList(value.items) || !isStoredSlugList(value.recipeSlugs)) return false;
+
+    const items = value.items as Record<string, unknown>[];
+    const slugs = value.recipeSlugs as string[];
+    return items.every((item) => typeof item.id === "string" && item.id.length > 0 &&
+        typeof item.checked === "boolean") &&
+        new Set(items.map((item) => item.id)).size === items.length &&
+        new Set(slugs).size === slugs.length;
 }

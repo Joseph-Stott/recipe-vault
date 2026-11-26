@@ -300,7 +300,9 @@ Legacy favorites follow the same retirement rule after a successful read/import.
 
 **Download Legacy Recovery** appears on the homepage when archived copies exist. Save that file outside the browser before clearing site data. It preserves older browser versions and is separate from **Export Backup**, which exports the current database. Neither download currently has a general restore UI; see [backup and recovery notes](docs/backup-restore-notes.md).
 
-If active browser data cannot be read, a recovery screen offers the original contents as a download, Retry, and a confirmed reset of only the damaged entry. Blocked storage offers Retry without a reset. Nothing is silently replaced with an empty list. General handling of failed grocery writes remains planned.
+If active browser data cannot be read, a recovery screen offers the original contents as a download, Retry, and a confirmed reset of only the damaged entry. Blocked storage offers Retry without a reset. Nothing is silently replaced with an empty list.
+
+Grocery items and recipe selections save together in one versioned browser entry. Failed writes leave the previous list intact, show an error, and allow retrying the action. Other open tabs receive storage updates. Older grocery entries are read without modification until the first successful action saves the combined record; the old entries remain untouched and inactive afterward. Clearing or resetting the combined record saves an empty record so those older entries cannot reappear.
 
 Browser storage is tied to a URL's origin. A hosted app cannot read legacy data from localhost. Moving to hosting requires an explicit database transfer or validated export/restore procedure. Grocery lists are not included in the current backup export.
 
