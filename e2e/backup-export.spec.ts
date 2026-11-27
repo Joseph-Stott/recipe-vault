@@ -1,0 +1,91 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+
+const contents = JSON.stringify({
+    app: "recipe-vault", exportedAt: "2026-11-26T12:34:56.000Z", recipeCount: 1,
+    favoriteRecipeSlugs: ["rice"],
+    recipes: [{ slug: "rice", title: "Crème rice", timeCategory: "fast", structuredIngredients: [{ amount: 1, unit: "cup", name: "rice" }], cookInstructions: ["Cook rice"] }],
+}, null, 2) + "\n";
+
+test.beforeEach(async ({ page }) => {
+    await page.route("**/api/**", (route) => route.abort());
+    await page.route("**/api/recipes", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/favorites", (route) => route.fulfill({ json: { favoriteRecipeSlugs: [] } }));
+});
+
+test("a failed export stays on the page and can be retried to download the exact backup", async ({ page }) => {
+    let fail = true;
+    let downloads = 0;
+    let requests = 0;
+    page.on("download", () => downloads++);
+    await page.route("**/api/recipes/export", (route) => {
+        requests++;
+        return route.fulfill(fail
+            ? { status: 503, json: { code: "DATABASE_UNAVAILABLE", error: "private database detail" } }
+            : { contentType: "application/json", body: contents });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Export Backup", exact: true }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText("The database is unavailable. Please try again later.");
+    expect(downloads).toBe(0);
+    expect(requests).toBe(1);
+    await expect(page).toHaveURL("/");
+    const alertBox = await page.getByRole("main").getByRole("alert").boundingBox();
+    const addBox = await page.getByRole("link", { name: "Add Recipe", exact: true }).boundingBox();
+    expect(alertBox).not.toBeNull();
+    expect(addBox).not.toBeNull();
+    expect(alertBox!.y + alertBox!.height <= addBox!.y || alertBox!.x + alertBox!.width <= addBox!.x).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("backup-error.png") });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    fail = false;
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export Backup", exact: true }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("recipe-vault-backup-2026-11-26.json");
+    const path = await download.path();
+    expect(path).not.toBeNull();
+    expect(await readFile(path!, "utf8")).toBe(contents);
+    await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+    expect(requests).toBe(2);
+    expect(downloads).toBe(1);
+});
+
+for (const [name, response, message] of [
+    ["HTML error", { status: 502, contentType: "text/html", body: "<h1>private proxy detail</h1>" }, "The result could not be confirmed"],
+    ["invalid success", { status: 200, json: { error: "private diagnostic" } }, "No file was downloaded"],
+] as const) {
+    test(`an export with ${name} reports failure without downloading`, async ({ page }) => {
+        let downloads = 0;
+        page.on("download", () => downloads++);
+        await page.route("**/api/recipes/export", (route) => route.fulfill(response));
+        await page.goto("/");
+        await page.getByRole("button", { name: "Export Backup", exact: true }).click();
+        await expect(page.getByRole("main").getByRole("alert")).toContainText(message);
+        await expect(page.getByRole("button", { name: "Export Backup", exact: true })).toBeEnabled();
+        expect(downloads).toBe(0);
+        await expect(page).toHaveURL("/");
+    });
+}
+
+test("export disables duplicate requests while preparing the file", async ({ page }) => {
+    let release!: () => void;
+    const responseReady = new Promise<void>((resolve) => { release = resolve; });
+    let requests = 0;
+    await page.route("**/api/recipes/export", async (route) => {
+        requests++;
+        await responseReady;
+        await route.fulfill({ contentType: "application/json", body: contents });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Export Backup", exact: true }).click();
+    const busy = page.getByRole("button", { name: "Preparing backup...", exact: true });
+    await expect(busy).toBeDisabled();
+    await expect(busy).toHaveAttribute("aria-busy", "true");
+    await busy.evaluate((button: HTMLButtonElement) => button.click());
+    const downloaded = page.waitForEvent("download");
+    release();
+    await downloaded;
+    await expect(page.getByRole("button", { name: "Export Backup", exact: true })).toBeEnabled();
+    expect(requests).toBe(1);
+});

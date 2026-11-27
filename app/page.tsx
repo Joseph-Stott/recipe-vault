@@ -13,6 +13,7 @@ import LegacyRecoveryDownload from "@/components/LegacyRecoveryDownload";
 import { useGroceryAction } from "@/hooks/useGroceryAction";
 import LegacyGroceryNotice from "@/components/LegacyGroceryNotice";
 import FavoriteReloadAction from "@/components/FavoriteReloadAction";
+import ExportBackupButton from "@/components/ExportBackupButton";
 
 export default function Home() {
   
@@ -89,14 +90,7 @@ export default function Home() {
         >
           View Grocery List
         </Link>
-        <a
-          title="Download recipe backup"
-          className="w-full max-w-sm rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-center font-medium text-zinc-100 transition-colors duration-200 hover:border-zinc-500 hover:bg-zinc-800"
-          href="/api/recipes/export"
-          download
-        >
-          Export Backup
-        </a>
+        <ExportBackupButton />
         <LegacyRecoveryDownload />
         <SearchBar
           searchText={searchText}

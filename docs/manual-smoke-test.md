@@ -24,6 +24,7 @@ Use this checklist before calling a local build or deployed environment ready fo
 - [ ] Edit Recipe updates a database recipe.
 - [ ] Delete Recipe removes a database recipe and it stays deleted after reload, including recipes imported from browser storage.
 - [ ] Export Backup downloads JSON from `/api/recipes/export`.
+- [ ] While export is pending, its button is disabled. A failed or unreadable export shows an error without downloading a file or leaving the page; retry works after the server recovers.
 - [ ] Confirm the export contains the saved recipes, ingredients, and favorite slugs. Follow the [recovery checklist](backup-restore-notes.md) before relying on the backup.
 
 ## Legacy Migration

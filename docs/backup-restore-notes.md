@@ -12,7 +12,7 @@ The app can export database recipes and favorite recipe slugs as JSON from:
 /api/recipes/export
 ```
 
-The homepage links this as **Export Backup**.
+The homepage provides **Export Backup**. It requests a fresh response and checks the backup envelope (app identifier, timestamp, counts, and arrays) before starting a download. Server failures or unreadable responses show an error on the page and allow another attempt; they are not saved as backup files. A successful download preserves the response contents. This check does not validate every recipe field or prove the file can be restored.
 
 The export includes:
 

@@ -50,6 +50,7 @@ export async function GET() {
 
         return Response.json(backup, {
             headers: {
+                "Cache-Control": "no-store",
                 "Content-Disposition":
                     `attachment; filename="recipe-vault-backup-${filenameDate}.json"`,
             },

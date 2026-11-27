@@ -370,9 +370,11 @@ Recipe and favorite API failures use `{ code, error }` JSON responses. Invalid i
 
 Forms display approved server validation/conflict messages and retain entered values after a failed save. Unreadable or unrecognized responses use safe fallback messages. Favorite mutations and their confirmation reads share a transaction. After an uncertain response or conflict, the UI keeps the displayed favorite state and offers **Reload favorites** before another toggle. No write request is automatically retried.
 
+**Export Backup** checks the response envelope before downloading. Failed or unreadable responses show an error on the homepage, and successful downloads preserve the server's JSON contents. This does not establish restore compatibility or a consistent database snapshot; see [backup and restore notes](docs/backup-restore-notes.md).
+
 ## Testing
 
-Vitest covers business logic, form-to-API contracts, recovery archive/retirement helpers, API clients, and API routes with mocked database calls. Playwright covers typed create/edit quantities, invalid input, migration and deletion/reload, favorites, recovery downloads, request/storage failures, grocery snapshots and retries, and storage notifications between tabs in desktop/mobile Chromium. These layers catch different failures; neither currently verifies persistence against a real PostgreSQL instance. A CI workflow and isolated database integration suite are still planned.
+Vitest covers business logic, form-to-API contracts, recovery archive/retirement helpers, API clients, and API routes with mocked database calls. Playwright covers typed create/edit quantities, invalid input, migration and deletion/reload, favorites, backup/recovery downloads, request/storage failures, grocery snapshots and retries, and storage notifications between tabs in desktop/mobile Chromium. These layers catch different failures; neither currently verifies persistence against a real PostgreSQL instance. A CI workflow and isolated database integration suite are still planned.
 
 Current test coverage includes:
 
@@ -402,7 +404,7 @@ Tests verify behaviors such as:
 
 ## Development Direction
 
-1. Standardize remaining API errors and improve the messages shown to users.
+1. Report rejected/skipped imports accurately and bound recipe requests and import batches.
 2. Add CI, live database integration tests, and wider browser coverage.
 3. Implement and verify backup restore and localhost-to-hosted data transfer.
 4. Choose hosting and access protection, then verify a deployment and real iPhone Home Screen use.

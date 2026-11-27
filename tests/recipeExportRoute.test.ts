@@ -74,6 +74,7 @@ describe("GET /api/recipes/export", () => {
         expect(response.headers.get("Content-Disposition")).toBe(
             'attachment; filename="recipe-vault-backup-2026-09-11.json"'
         );
+        expect(response.headers.get("Cache-Control")).toBe("no-store");
         expect(await response.json()).toEqual({
             app: "recipe-vault",
             exportedAt: "2026-09-11T12:34:56.000Z",

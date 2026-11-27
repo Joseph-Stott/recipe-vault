@@ -36,7 +36,8 @@ Scope: single-user MVP, shared recipes and favorites on desktop and iPhone. Host
 - [ ] Report skipped/rejected import records accurately and bound import/request sizes.
 - [ ] Add CI for checks, production build, and browser workflows.
 - [ ] Add isolated live-Postgres tests for migrations and recipe/favorite persistence.
-- [ ] Extend browser coverage to database backup export and remaining unavailable-server states.
+- [x] Verify backup downloads, failed/unreadable exports, retries, and pending-button behavior in desktop/mobile Chromium.
+- [ ] Extend unavailable-server browser checks to initial page loads and remaining recovery paths.
 - [ ] Resolve simultaneous grocery writes across tabs when defining grocery persistence and sync behavior.
 - [ ] Review form semantics, accessible names, long titles, and all mobile pages.
 - [ ] Recheck development-tool advisories when upstream fixes become available.

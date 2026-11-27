@@ -1,6 +1,6 @@
 # Recipe Vault Project Status
 
-Updated November 26, 2026 following grocery persistence and ownership changes. Scope: single-user recipe collection shared between desktop and iPhone. This is a working local app, not a verified production deployment.
+Updated November 26, 2026 following grocery reliability, API error handling, and backup download changes. Scope: single-user recipe collection shared between desktop and iPhone. This is a working local app, not a verified production deployment.
 
 Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test.md](manual-smoke-test.md) for release checks, and [backup-restore-notes.md](backup-restore-notes.md) for recovery limitations.
 
@@ -14,7 +14,7 @@ Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test
 | Favorites | Database-backed toggle and import with transactional confirmation; conflicts return JSON errors; uncertain toggles require reload | Live concurrency verification remains; missing-recipe legacy favorites stay pending |
 | Grocery list | Browser-local ingredient snapshots with recipe ownership, aggregation, purchased-item tracking, recovery, and atomic saves with retryable errors | No cross-device sync; simultaneous tab writes can conflict; older items require explicit clearing |
 | Search | Title, ingredients, time category; case/spacing normalization | All recipes load client-side, appropriate for current small scope |
-| Backup | JSON export of recipes and favorite slugs | No general restore; grocery state is not included |
+| Backup | JSON export of recipes and favorite slugs; checked response envelope and visible download errors | No general restore or consistent snapshot; grocery state is not included |
 | iPhone | Manifest, icons, dark presentation, responsive layouts | No offline support; real Safari/Home Screen verification remains |
 
 ## Architecture And Data Boundaries
@@ -52,6 +52,8 @@ The November 13 follow-up verified those browser scenarios, added storage recove
 
 The November 26 follow-up replaced separate grocery writes with one combined record, added visible mutation errors and cross-tab updates, and tracked recipe contributions. Browser checks cover save failures, retries, edits after adding, preserved older items, cancelled actions, and recovery without resurrecting old grocery data. No database schema, hosting, or authentication changes were required.
 
+The API follow-up added shared error responses, transactional favorite confirmation, safe client messages, preserved drafts, and a reload requirement after uncertain favorite toggles. Backup downloads now check the response envelope, report failures in place, and prevent duplicate requests while preparing a file. Full restore validation remains separate.
+
 ## Verification And Its Limits
 
 - `npm run check`: schema validation, generated Next.js route types, TypeScript checking, ESLint, and unit/route tests.
@@ -62,7 +64,7 @@ The November 26 follow-up replaced separate grocery writes with one combined rec
 
 There is no committed CI workflow yet. The build downloads Google fonts and needs network access. No production environment, real-device session, live migration, or restore drill was verified in this review. See the release checklist before declaring the app ready.
 
-The November 26 verification passed preflight, including the production build, 315 unit/route tests, and 68 browser checks across desktop/mobile Chromium. Browser coverage includes migration, cross-tab notifications, grocery write failures/retries and ownership after edits, preserved older ingredients, raw recovery downloads, reset confirmation, blocked reads, and stale-reset protection. Mobile screenshots of grocery errors and the older-item notice were also reviewed. The browser tests use mocked APIs.
+The November 26 verification passed preflight, including the production build and 411 unit/route tests across 27 files. The full browser suite passed 98 checks across desktop/mobile Chromium. All eight export checks passed again after adjusting error visibility on small screens. Coverage includes migration, cross-tab notifications, grocery ownership and failures, storage recovery, API conflicts, retained drafts, uncertain favorite reloads, and exact backup download contents. Mobile screenshots of the new error states were reviewed. Browser APIs and database calls in route tests are mocked; live transaction rollback and concurrency are not yet verified.
 
 ## Findings Still To Address
 
@@ -95,7 +97,7 @@ Single-user scope avoids account administration and multi-tenant ownership, but 
 
 ## Recommended Development Order
 
-1. Standardize remaining API errors and concurrency handling, then expose useful messages in the UI.
+1. Report rejected/skipped recipe imports accurately and put bounds on recipe requests and import batches.
 2. Add CI and a disposable-Postgres integration suite covering create/edit/delete/import/export. Keep mock-based browser tests as the faster separate layer.
 3. Implement a validated restore/transfer path and demonstrate recovery. Keep schema/import changes in their own reviewable commits.
 4. Choose hosting and access protection, deploy, verify database migrations and HTTPS behavior, then test actual iPhone Safari and Home Screen use.
