@@ -13,6 +13,7 @@ import { getAllRecipes } from "@/lib/recipeService";
 import { useFavoriteRecipeSlugs } from "@/hooks/useFavoriteRecipeSlugs";
 import StatusPanel from "@/components/StatusPanel";
 import { useDatabaseRecipes } from "@/hooks/useDatabaseRecipes";
+import FavoriteReloadAction from "@/components/FavoriteReloadAction";
 
 const timeCategoryStyles = {
     fast: "bg-green-600 text-white",
@@ -42,6 +43,7 @@ export default function DetailPage() {
         favoriteRecipeLoadError,
         favoriteRecipeImportError,
         favoriteRecipeUpdateError,
+        favoriteRecipeNeedsReload,
         isUpdatingFavorite,
         toggleFavoriteRecipe,
     } = useFavoriteRecipeSlugs();
@@ -175,10 +177,11 @@ export default function DetailPage() {
                     {(favoriteRecipeLoadError ||
                         favoriteRecipeImportError ||
                         favoriteRecipeUpdateError) && (
-                        <StatusPanel title="Favorites need attention" tone="warning">
-                            {favoriteRecipeUpdateError ||
+                        <StatusPanel title="Favorites need attention" tone="warning"
+                            action={favoriteRecipeNeedsReload ? <FavoriteReloadAction /> : undefined}>
+                            <p role="alert">{favoriteRecipeUpdateError ||
                                 favoriteRecipeImportError ||
-                                favoriteRecipeLoadError}
+                                favoriteRecipeLoadError}</p>
                         </StatusPanel>
                     )}
                     {recipe.structuredIngredients &&(

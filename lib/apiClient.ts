@@ -13,12 +13,18 @@ export function getApiErrorMessage(error: unknown, fallback: string) {
     return error instanceof ApiRequestError ? error.message : fallback;
 }
 
+export function logUnexpectedApiError(context: string, error: unknown) {
+    // Handled request failures already have UI feedback and server-side diagnostics.
+    if (!(error instanceof ApiRequestError)) console.error(context, error);
+}
+
 function publicMessage(code: ApiErrorCode, body: Record<string, unknown>): string {
     if (code === "VALIDATION_ERROR" && typeof body.error === "string" &&
         body.error.trim() && body.error.length <= 1000 && !/[\u0000-\u001f\u007f]/.test(body.error)) {
         return body.error.trim();
     }
-    if (code === "RECIPE_CONFLICT") return `${API_ERRORS[code].message}. Use a different title, or edit the existing recipe.`;
+    if (code === "RECIPE_CONFLICT") return "A recipe with a similar title already exists. Use a different title, or edit the existing recipe.";
+    if (code === "FAVORITE_CONFLICT") return "Favorites changed in another request.";
     if (code === "RECIPE_NOT_FOUND") return "This recipe no longer exists. Return to Recipes and reload the collection.";
     // Only validation errors carry variable public text. Never display raw server diagnostics.
     return API_ERRORS[code].message;
@@ -29,7 +35,10 @@ export async function apiFetch(url: string, fallback: string, options?: RequestI
     try {
         response = await (options === undefined ? fetch(url) : fetch(url, options));
     } catch {
-        throw new ApiRequestError(`${fallback}. Check your connection. If this was a change, check the current state before retrying.`, null, "NETWORK_ERROR");
+        const isWrite = options?.method && !["GET", "HEAD"].includes(options.method.toUpperCase());
+        throw new ApiRequestError(isWrite
+            ? `${fallback}. Check your connection and check the current state before retrying.`
+            : `${fallback}. Check your connection and try again.`, null, "NETWORK_ERROR");
     }
     if (response.ok) return response;
 

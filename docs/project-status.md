@@ -11,7 +11,7 @@ Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test
 | Recipes | PostgreSQL-backed create, read, edit, delete; starter seed data | Live database/browser integration is not automated |
 | Validation | Shared runtime validation; consistent JSON errors for recipe/favorite operations and export | Request/import size limits and rejected-record accounting remain |
 | Form | Typed amounts convert to numbers; invalid quantities and cookbook pages are rejected | Use decimal quantities; fractions such as `1/2` are not parsed |
-| Favorites | Database-backed toggle; confirmed legacy copies retire after one import attempt per visit | Concurrent requests across devices still need server-side handling; missing-recipe favorites stay pending |
+| Favorites | Database-backed toggle and import with transactional confirmation; conflicts return JSON errors; uncertain toggles require reload | Live concurrency verification remains; missing-recipe legacy favorites stay pending |
 | Grocery list | Browser-local ingredient snapshots with recipe ownership, aggregation, purchased-item tracking, recovery, and atomic saves with retryable errors | No cross-device sync; simultaneous tab writes can conflict; older items require explicit clearing |
 | Search | Title, ingredients, time category; case/spacing normalization | All recipes load client-side, appropriate for current small scope |
 | Backup | JSON export of recipes and favorite slugs | No general restore; grocery state is not included |
@@ -75,7 +75,7 @@ The November 26 verification passed preflight, including the production build, 3
 
 - Recipe/favorite operations and export return `{ code, error }`: 400 for invalid input, 404 for a missing recipe, 409 for recognized conflicts, 503 for recognized database unavailability, and a safe 500 fallback. Database details stay in server logs. The health endpoint retains its separate readiness schema.
 - Favorite writes and their confirmation reads share a serializable transaction; favorite imports skip duplicate rows. Conflicts are reported without automatically replaying a toggle. Route tests simulate race failures; live PostgreSQL concurrency and rollback still need integration coverage.
-- API clients replace useful server errors with generic messages. Surface approved validation/conflict messages while retaining safe fallbacks.
+- Recipe/favorite clients recognize the public error contract and keep status/code information. Forms display approved validation/conflict messages without clearing the draft. HTML, unrecognized bodies, and network failures use safe fallbacks. An uncertain favorite toggle keeps the displayed state and disables further toggles until a fresh read; the UI provides **Reload favorites**. Requests are not automatically replayed.
 - Import counts omit entries without slugs; report rejected/skipped entries so migration results are understandable.
 - Backup export reads recipes and favorites separately; use a consistent snapshot so concurrent edits cannot produce mismatched data.
 - Put bounds on recipe sizes/import batches before exposing write endpoints.

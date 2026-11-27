@@ -364,9 +364,15 @@ Prisma / PostgreSQL
 
 This separation helps keep components focused, improves testability, and makes business logic reusable across the application.
 
+## API Error Handling
+
+Recipe and favorite API failures use `{ code, error }` JSON responses. Invalid input returns 400, missing recipes 404, recognized conflicts 409, recognized database unavailability 503, and unexpected failures a safe 500. Internal database diagnostics stay in server logs; the health endpoint keeps its separate readiness response. Error mappings target the installed Prisma 7 client; see the [Prisma 7 error reference](https://www.prisma.io/docs/orm/v7/reference/error-reference).
+
+Forms display approved server validation/conflict messages and retain entered values after a failed save. Unreadable or unrecognized responses use safe fallback messages. Favorite mutations and their confirmation reads share a transaction. After an uncertain response or conflict, the UI keeps the displayed favorite state and offers **Reload favorites** before another toggle. No write request is automatically retried.
+
 ## Testing
 
-Vitest covers business logic, form-to-API contracts, recovery archive/retirement helpers, and API routes with mocked database calls. Playwright covers typed create/edit quantities, invalid input, migration and deletion/reload, favorites, recovery downloads, request/storage failures, grocery snapshots and retries, and storage notifications between tabs in desktop/mobile Chromium. These layers catch different failures; neither currently verifies persistence against a real PostgreSQL instance. A CI workflow and isolated database integration suite are still planned.
+Vitest covers business logic, form-to-API contracts, recovery archive/retirement helpers, API clients, and API routes with mocked database calls. Playwright covers typed create/edit quantities, invalid input, migration and deletion/reload, favorites, recovery downloads, request/storage failures, grocery snapshots and retries, and storage notifications between tabs in desktop/mobile Chromium. These layers catch different failures; neither currently verifies persistence against a real PostgreSQL instance. A CI workflow and isolated database integration suite are still planned.
 
 Current test coverage includes:
 

@@ -12,6 +12,7 @@ import {
 } from "@/lib/recipeApi";
 import StatusPanel from "@/components/StatusPanel";
 import { useDatabaseRecipes } from "@/hooks/useDatabaseRecipes";
+import { getApiErrorMessage, logUnexpectedApiError } from "@/lib/apiClient";
 
 const EMPTY_RECIPES: Recipe[] = [];
 
@@ -136,12 +137,12 @@ export default function AddRecipePage() {
                             await createDatabaseRecipe(newRecipe);
                             router.push("/");
                         } catch (error) {
-                            console.error(
+                            logUnexpectedApiError(
                                 "Failed to create recipe",
                                 error
                             );
                             setErrorMessages([
-                                "Failed to create recipe. Please try again.",
+                                getApiErrorMessage(error, "Failed to create recipe. Please try again."),
                             ]);
                         } finally {
                             setIsSaving(false);

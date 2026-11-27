@@ -84,7 +84,7 @@ test("failed deletion keeps a pending local favorite", async ({ page }) => {
     await page.route("**/api/recipes/rice", (route) => route.fulfill({ status: 503, json: { error: "Unavailable" } }));
     await page.goto("/edit-recipe/rice");
     await page.getByRole("button", { name: "Delete recipe", exact: true }).click();
-    await expect(page.getByText(/Deletion could not be confirmed/)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/Failed to delete recipe/)).toBeVisible();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("favorite-list")!))).toEqual(["rice"]);
     await expect(page.getByPlaceholder("Add Title")).toHaveValue("Database rice");
 });
@@ -125,7 +125,7 @@ test("failed loads and imports do not retire local recipes", async ({ page }) =>
     failLoad = false;
     await page.reload();
     await page.getByRole("button", { name: "Import Local Recipes" }).click();
-    await expect(page.getByText("Failed to import local recipes. Please try again.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText(/Failed to import recipes/)).toBeVisible();
     expect(await savedRecipes(page)).toEqual([localRice]);
     expect(await page.evaluate((key) => localStorage.getItem(key), archiveKey)).toBeNull();
 });
@@ -209,11 +209,11 @@ test("failed favorite loads and imports retain pending slugs and can recover on 
         return route.fulfill(failImport ? { status: 503, json: { error: "Unavailable" } } : { json: { favoriteRecipeSlugs: ["rice"] } });
     });
     await page.goto("/recipes/rice");
-    await expect(page.getByText("Favorites could not be loaded from the database.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText(/Failed to load favorites/)).toBeVisible();
     expect(imports).toBe(0);
     failLoad = false;
     await page.reload();
-    await expect(page.getByText(/Local favorites could not be copied/)).toBeVisible();
+    await expect(page.getByRole("main").getByText(/Failed to import favorites/)).toBeVisible();
     await expect(page.getByTitle("Remove from favorites")).toBeDisabled();
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("favorite-list")!))).toEqual(["rice"]);
     expect(await page.evaluate((key) => localStorage.getItem(key), archiveKey)).toBeNull();

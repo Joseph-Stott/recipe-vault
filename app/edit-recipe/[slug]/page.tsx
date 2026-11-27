@@ -1,4 +1,5 @@
 "use client";
+import { getApiErrorMessage, logUnexpectedApiError } from "@/lib/apiClient";
 
 import {
     useState,
@@ -216,14 +217,14 @@ function EditRecipeForm({
                             router.refresh();
                             router.push("/");
                         } catch (error) {
-                            console.error(
+                            logUnexpectedApiError(
                                 "Failed to delete recipe",
                                 error
                             );
                             setErrorMessages([
                                 deleted
                                     ? "Recipe was deleted, but browser favorite cleanup could not finish. Check browser storage and return to Recipes."
-                                    : "Deletion could not be confirmed. Check the connection and browser storage, then reload before trying again.",
+                                    : getApiErrorMessage(error, "Deletion could not be confirmed. Check the connection and browser storage, then reload before trying again."),
                             ]);
                         } finally {
                             setIsDeleting(false);
@@ -303,12 +304,12 @@ function EditRecipeForm({
                             router.refresh();
                             router.push("/");
                         } catch (error) {
-                            console.error(
+                            logUnexpectedApiError(
                                 "Failed to update recipe",
                                 error
                             );
                             setErrorMessages([
-                                "Failed to update recipe. Please try again.",
+                                getApiErrorMessage(error, "Failed to update recipe. Please try again."),
                             ]);
                         } finally {
                             setIsSaving(false);

@@ -12,6 +12,7 @@ import StatusPanel from "@/components/StatusPanel";
 import LegacyRecoveryDownload from "@/components/LegacyRecoveryDownload";
 import { useGroceryAction } from "@/hooks/useGroceryAction";
 import LegacyGroceryNotice from "@/components/LegacyGroceryNotice";
+import FavoriteReloadAction from "@/components/FavoriteReloadAction";
 
 export default function Home() {
   
@@ -31,6 +32,7 @@ export default function Home() {
     favoriteRecipeLoadError,
     favoriteRecipeImportError,
     favoriteRecipeUpdateError,
+    favoriteRecipeNeedsReload,
     localRecipesToImport,
     isImportingRecipes,
     importRecipeMessage,
@@ -113,10 +115,11 @@ export default function Home() {
         {(favoriteRecipeLoadError ||
           favoriteRecipeImportError ||
           favoriteRecipeUpdateError) && (
-          <StatusPanel title="Favorites need attention" tone="warning">
-            {favoriteRecipeUpdateError ||
+          <StatusPanel title="Favorites need attention" tone="warning"
+            action={favoriteRecipeNeedsReload ? <FavoriteReloadAction /> : undefined}>
+            <p role="alert">{favoriteRecipeUpdateError ||
               favoriteRecipeImportError ||
-              favoriteRecipeLoadError}
+              favoriteRecipeLoadError}</p>
           </StatusPanel>
         )}
         {recipeMigrationError && (
@@ -140,7 +143,7 @@ export default function Home() {
           </section>
         )}
         {importRecipeMessage && (
-          <p className="max-w-sm text-center text-sm text-zinc-400">
+          <p role="status" className="max-w-sm text-center text-sm text-zinc-400">
             {importRecipeMessage}
           </p>
         )}

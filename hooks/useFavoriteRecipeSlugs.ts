@@ -5,6 +5,7 @@ import {
     getFavoriteRecipeSlugs, retireFavoriteRecipes, subscribeToFavoriteRecipeSlugs,
 } from "@/lib/favorites";
 import { preserveLegacyData } from "@/lib/legacyRecovery";
+import { ApiRequestError, getApiErrorMessage, logUnexpectedApiError } from "@/lib/apiClient";
 import {
     getDatabaseFavoriteRecipeSlugs, importDatabaseFavoriteRecipeSlugs, toggleDatabaseFavoriteRecipe,
 } from "@/lib/favoriteApi";
@@ -24,6 +25,7 @@ export function useFavoriteRecipeSlugs() {
     const [favoriteRecipeImportError, setFavoriteRecipeImportError] = useState<string | null>(null);
     const [favoriteRecipeUpdateError, setFavoriteRecipeUpdateError] = useState<string | null>(null);
     const [cleanupFailed, setCleanupFailed] = useState(false);
+    const [favoriteRecipeNeedsReload, setFavoriteRecipeNeedsReload] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -54,14 +56,14 @@ export function useFavoriteRecipeSlugs() {
                     const imported = await importDatabaseFavoriteRecipeSlugs(missing);
                     if (!cancelled) acceptConfirmedFavorites(imported);
                 } catch (error) {
-                    console.error("Failed to import local favorites", error);
+                    logUnexpectedApiError("Failed to import local favorites", error);
                     if (!cancelled) setFavoriteRecipeImportError(
-                        "Local favorites could not be copied into the database. Reload to retry before changing favorites."
+                        getApiErrorMessage(error, "Local favorites could not be copied into the database. Reload to retry before changing favorites.")
                     );
                 }
             } catch (error) {
-                console.error("Failed to load database favorites", error);
-                if (!cancelled) setFavoriteRecipeLoadError("Favorites could not be loaded from the database.");
+                logUnexpectedApiError("Failed to load database favorites", error);
+                if (!cancelled) setFavoriteRecipeLoadError(getApiErrorMessage(error, "Favorites could not be loaded from the database."));
             } finally {
                 if (!cancelled) setDatabaseFavoritesLoaded(true);
             }
@@ -78,7 +80,7 @@ export function useFavoriteRecipeSlugs() {
         [databaseFavoriteRecipeSlugs, localFavoriteRecipeSlugs]
     );
 
-    const actionsBlocked = !databaseFavoritesLoaded || cleanupFailed ||
+    const actionsBlocked = !databaseFavoritesLoaded || cleanupFailed || favoriteRecipeNeedsReload ||
         Boolean(favoriteRecipeLoadError || favoriteRecipeImportError);
 
     async function toggleFavoriteRecipe(recipeSlug: string) {
@@ -107,8 +109,11 @@ export function useFavoriteRecipeSlugs() {
                 setFavoriteRecipeUpdateError("Favorite changed in the database, but browser cleanup could not finish. Check browser storage and reload.");
             }
         } catch (error) {
-            console.error("Failed to update database favorite", error);
-            setFavoriteRecipeUpdateError("Favorite could not be updated. Please try again.");
+            logUnexpectedApiError("Failed to update database favorite", error);
+            const needsReload = error instanceof ApiRequestError &&
+                error.code !== "VALIDATION_ERROR" && error.code !== "INVALID_JSON";
+            setFavoriteRecipeNeedsReload(needsReload);
+            setFavoriteRecipeUpdateError(getApiErrorMessage(error, "Favorite could not be updated. Check browser storage and try again."));
         } finally {
             updateInFlight.current = false;
             setIsUpdatingFavorite(false);
@@ -118,6 +123,7 @@ export function useFavoriteRecipeSlugs() {
     return {
         favoriteRecipeSlugs, favoriteRecipeLoadError, favoriteRecipeImportError,
         favoriteRecipeUpdateError,
+        favoriteRecipeNeedsReload,
         isUpdatingFavorite: isUpdatingFavorite || actionsBlocked,
         toggleFavoriteRecipe,
     };

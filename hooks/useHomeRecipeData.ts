@@ -24,6 +24,7 @@ import {
 } from "@/lib/recipeApi";
 import { useFavoriteRecipeSlugs } from "@/hooks/useFavoriteRecipeSlugs";
 import { useDatabaseRecipes } from "@/hooks/useDatabaseRecipes";
+import { getApiErrorMessage, logUnexpectedApiError } from "@/lib/apiClient";
 
 const EMPTY_RECIPES: Recipe[] = [];
 const EMPTY_SLUGS: string[] = [];
@@ -49,6 +50,7 @@ export function useHomeRecipeData(searchText: string) {
         favoriteRecipeLoadError,
         favoriteRecipeImportError,
         favoriteRecipeUpdateError,
+        favoriteRecipeNeedsReload,
     } = useFavoriteRecipeSlugs();
 
     const groceryItems = useSyncExternalStore(
@@ -132,9 +134,9 @@ export function useHomeRecipeData(searchText: string) {
             }
             setImportRecipeMessage(message);
         } catch (error) {
-            console.error("Failed to import local recipes", error);
+            logUnexpectedApiError("Failed to import local recipes", error);
             setImportRecipeMessage(
-                "Failed to import local recipes. Please try again."
+                getApiErrorMessage(error, "Failed to import local recipes. Please try again.")
             );
         } finally {
             setIsImportingRecipes(false);
@@ -170,6 +172,7 @@ export function useHomeRecipeData(searchText: string) {
         favoriteRecipeLoadError,
         favoriteRecipeImportError,
         favoriteRecipeUpdateError,
+        favoriteRecipeNeedsReload,
         localRecipesToImport,
         isImportingRecipes,
         importRecipeMessage,

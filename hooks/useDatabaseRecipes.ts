@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getDatabaseRecipes } from "@/lib/recipeApi";
 import { retireSavedRecipes } from "@/lib/recipeStorage";
 import type { Recipe } from "@/types/recipe";
+import { getApiErrorMessage, logUnexpectedApiError } from "@/lib/apiClient";
 
 export function useDatabaseRecipes() {
     const [databaseRecipes, setDatabaseRecipes] = useState<Recipe[]>([]);
@@ -32,8 +33,8 @@ export function useDatabaseRecipes() {
                 if (!cancelled) acceptDatabaseRecipes(recipes);
             })
             .catch((error) => {
-                console.error("Failed to load database recipes", error);
-                if (!cancelled) setDatabaseRecipeLoadError("Recipes could not be loaded from the database.");
+                logUnexpectedApiError("Failed to load database recipes", error);
+                if (!cancelled) setDatabaseRecipeLoadError(getApiErrorMessage(error, "Recipes could not be loaded from the database."));
             })
             .finally(() => {
                 if (!cancelled) setDatabaseRecipesLoaded(true);

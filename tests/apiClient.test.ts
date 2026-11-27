@@ -12,7 +12,7 @@ it.each(Object.entries(API_ERRORS))("recognizes %s only with its matching HTTP s
     const pending = apiFetch("/api/test", "Failed to save");
     await expect(pending).rejects.toMatchObject({ name: "ApiRequestError", status, code });
     if (code !== "VALIDATION_ERROR") await expect(pending).rejects.not.toThrow("private server diagnostic");
-    if (!["VALIDATION_ERROR", "RECIPE_NOT_FOUND", "RECIPE_CONFLICT"].includes(code)) await expect(pending).rejects.toThrow(message);
+    if (!["VALIDATION_ERROR", "RECIPE_NOT_FOUND", "RECIPE_CONFLICT", "FAVORITE_CONFLICT"].includes(code)) await expect(pending).rejects.toThrow(message);
 });
 
 it("preserves public validation messages", async () => {
