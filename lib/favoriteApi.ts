@@ -1,21 +1,23 @@
-export async function getDatabaseFavoriteRecipeSlugs(): Promise<string[]> {
-    const response = await fetch("/api/favorites");
+import { apiFetch, ApiRequestError, readApiJson } from "@/lib/apiClient";
 
-    if (!response.ok) {
-        throw new Error("Failed to load favorites");
+async function readFavoriteSlugs(response: Response): Promise<string[]> {
+    const result = await readApiJson<unknown>(response, "Favorites could not be confirmed");
+    if (!result || typeof result !== "object" || !("favoriteRecipeSlugs" in result) ||
+        !Array.isArray(result.favoriteRecipeSlugs) || !result.favoriteRecipeSlugs.every((slug) => typeof slug === "string")) {
+        throw new ApiRequestError("Favorites could not be confirmed. Reload to check the current state.", response.status, "INVALID_RESPONSE");
     }
-
-    const result: {
-        favoriteRecipeSlugs: string[];
-    } = await response.json();
-
     return result.favoriteRecipeSlugs;
+}
+
+export async function getDatabaseFavoriteRecipeSlugs(): Promise<string[]> {
+    const response = await apiFetch("/api/favorites", "Failed to load favorites");
+    return readFavoriteSlugs(response);
 }
 
 export async function toggleDatabaseFavoriteRecipe(
     recipeSlug: string
 ): Promise<string[]> {
-    const response = await fetch("/api/favorites", {
+    const response = await apiFetch("/api/favorites", "Failed to update favorite", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -25,21 +27,13 @@ export async function toggleDatabaseFavoriteRecipe(
         }),
     });
 
-    if (!response.ok) {
-        throw new Error("Failed to update favorite");
-    }
-
-    const result: {
-        favoriteRecipeSlugs: string[];
-    } = await response.json();
-
-    return result.favoriteRecipeSlugs;
+    return readFavoriteSlugs(response);
 }
 
 export async function importDatabaseFavoriteRecipeSlugs(
     recipeSlugs: string[]
 ): Promise<string[]> {
-    const response = await fetch("/api/favorites/import", {
+    const response = await apiFetch("/api/favorites/import", "Failed to import favorites", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -49,13 +43,5 @@ export async function importDatabaseFavoriteRecipeSlugs(
         }),
     });
 
-    if (!response.ok) {
-        throw new Error("Failed to import favorites");
-    }
-
-    const result: {
-        favoriteRecipeSlugs: string[];
-    } = await response.json();
-
-    return result.favoriteRecipeSlugs;
+    return readFavoriteSlugs(response);
 }
