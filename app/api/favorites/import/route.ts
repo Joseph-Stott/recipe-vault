@@ -1,91 +1,37 @@
 import prisma from "@/lib/prisma";
-
-async function getFavoriteRecipeSlugs() {
-    const favorites = await prisma.favoriteRecipe.findMany({
-        orderBy: {
-            id: "asc",
-        },
-        select: {
-            recipeSlug: true,
-        },
-    });
-
-    return favorites.map((favorite) => favorite.recipeSlug);
-}
+import { apiErrorResponse } from "@/lib/apiErrors";
+import { withDatabaseErrors } from "@/lib/databaseErrors";
+import { getFavoriteRecipeSlugs } from "@/lib/favoriteQueries";
 
 export async function POST(request: Request) {
     let body: unknown;
     try {
         body = await request.json();
     } catch {
-        return Response.json({ error: "Request body must be valid JSON" }, { status: 400 });
+        return apiErrorResponse("INVALID_JSON");
     }
-
     if (typeof body !== "object" || body === null || Array.isArray(body) ||
         !("recipeSlugs" in body) || !Array.isArray(body.recipeSlugs)) {
-        return Response.json(
-            { error: "Favorite recipe slugs are required" },
-            { status: 400 }
-        );
+        return apiErrorResponse("VALIDATION_ERROR", "Favorite recipe slugs are required");
     }
+    const uniqueRecipeSlugs = [...new Set(body.recipeSlugs
+        .filter((slug): slug is string => typeof slug === "string" && slug.trim() !== "")
+        .map((slug) => slug.trim()))];
 
-    const uniqueRecipeSlugs = Array.from(
-        new Set(
-            body.recipeSlugs
-                .filter((recipeSlug): recipeSlug is string =>
-                    typeof recipeSlug === "string" &&
-                    recipeSlug.trim() !== ""
-                )
-                .map((recipeSlug) => recipeSlug.trim())
-        )
-    );
-
-    const [recipes, favorites] = await prisma.$transaction([
-        prisma.recipe.findMany({
-            where: {
-                slug: {
-                    in: uniqueRecipeSlugs,
-                },
-            },
-            select: {
-                slug: true,
-            },
-        }),
-        prisma.favoriteRecipe.findMany({
-            where: {
-                recipeSlug: {
-                    in: uniqueRecipeSlugs,
-                },
-            },
-            select: {
-                recipeSlug: true,
-            },
-        }),
-    ]);
-
-    const existingRecipeSlugs = new Set(
-        recipes.map((recipe) => recipe.slug)
-    );
-
-    const existingFavoriteSlugs = new Set(
-        favorites.map((favorite) => favorite.recipeSlug)
-    );
-
-    const favoriteSlugsToImport = uniqueRecipeSlugs.filter(
-        (recipeSlug) =>
-            existingRecipeSlugs.has(recipeSlug) &&
-            !existingFavoriteSlugs.has(recipeSlug)
-    );
-
-    if (favoriteSlugsToImport.length > 0) {
-        await prisma.favoriteRecipe.createMany({
-            data: favoriteSlugsToImport.map((recipeSlug) => ({
-                recipeSlug,
-            })),
-        });
-    }
-
-    return Response.json({
-        favoriteRecipeSlugs: await getFavoriteRecipeSlugs(),
-    });
+    return withDatabaseErrors("import favorites", async () => {
+        const slugs = await prisma.$transaction(async (tx) => {
+            const recipes = await tx.recipe.findMany({
+                where: { slug: { in: uniqueRecipeSlugs } }, select: { slug: true },
+            });
+            if (recipes.length > 0) {
+                // Let the unique constraint handle duplicates, including concurrent imports.
+                await tx.favoriteRecipe.createMany({
+                    data: recipes.map(({ slug }) => ({ recipeSlug: slug })),
+                    skipDuplicates: true,
+                });
+            }
+            return getFavoriteRecipeSlugs(tx);
+        }, { isolationLevel: "Serializable" });
+        return Response.json({ favoriteRecipeSlugs: slugs });
+    }, { P2002: "IMPORT_CONFLICT", P2003: "IMPORT_CONFLICT", P2034: "IMPORT_CONFLICT" });
 }

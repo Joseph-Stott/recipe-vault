@@ -44,7 +44,7 @@ describe("DELETE /api/recipes/[slug]", () => {
         );
 
         expect(response.status).toBe(404);
-        expect(await response.json()).toEqual({
+        expect(await response.json()).toMatchObject({
             error: "Recipe not found",
         });
         expect(prisma.recipe.delete).not.toHaveBeenCalled();

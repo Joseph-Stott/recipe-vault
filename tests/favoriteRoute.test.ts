@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prisma = vi.hoisted(() => ({
+    $transaction: vi.fn(),
     favoriteRecipe: {
         findMany: vi.fn(),
         findUnique: vi.fn(),
@@ -17,6 +18,8 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { GET, POST } from "@/app/api/favorites/route";
+
+beforeEach(() => { prisma.$transaction.mockImplementation((callback) => callback(prisma)); });
 
 function createFavoriteRequest(body: unknown) {
     return new Request(
@@ -65,7 +68,7 @@ describe("POST /api/favorites", () => {
     it.each(["", "{broken", '{"recipeSlug":}'])("rejects malformed JSON: %j", async (body) => {
         const response = await POST(new Request("http://localhost/api/favorites", { method: "POST", body }));
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({ error: "Request body must be valid JSON" });
+        expect(await response.json()).toMatchObject({ error: "Request body must be valid JSON" });
         expect(prisma.recipe.findUnique).not.toHaveBeenCalled();
         for (const operation of Object.values(prisma.favoriteRecipe)) {
             expect(operation).not.toHaveBeenCalled();
@@ -77,7 +80,7 @@ describe("POST /api/favorites", () => {
         "rejects invalid toggle input before database access: %j", async (body) => {
             const response = await POST(createFavoriteRequest(body));
             expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({ error: "Recipe slug is required" });
+            expect(await response.json()).toMatchObject({ error: "Recipe slug is required" });
             expect(prisma.recipe.findUnique).not.toHaveBeenCalled();
             for (const operation of Object.values(prisma.favoriteRecipe)) {
                 expect(operation).not.toHaveBeenCalled();
@@ -89,7 +92,7 @@ describe("POST /api/favorites", () => {
         const response = await POST(createFavoriteRequest({}));
 
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({
+        expect(await response.json()).toMatchObject({
             error: "Recipe slug is required",
         });
         expect(prisma.recipe.findUnique).not.toHaveBeenCalled();
@@ -105,7 +108,7 @@ describe("POST /api/favorites", () => {
         );
 
         expect(response.status).toBe(404);
-        expect(await response.json()).toEqual({
+        expect(await response.json()).toMatchObject({
             error: "Recipe not found",
         });
         expect(prisma.favoriteRecipe.create).not.toHaveBeenCalled();

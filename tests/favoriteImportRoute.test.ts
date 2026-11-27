@@ -1,155 +1,55 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const prisma = vi.hoisted(() => ({
-    $transaction: vi.fn(),
-    recipe: {
-        findMany: vi.fn(),
-    },
-    favoriteRecipe: {
-        findMany: vi.fn(),
-        createMany: vi.fn(),
-    },
+const tx = vi.hoisted(() => ({
+    recipe: { findMany: vi.fn() },
+    favoriteRecipe: { findMany: vi.fn(), createMany: vi.fn() },
 }));
-
-vi.mock("@/lib/prisma", () => ({
-    default: prisma,
-}));
-
+const prisma = vi.hoisted(() => ({ $transaction: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ default: prisma }));
 import { POST } from "@/app/api/favorites/import/route";
 
-function createFavoriteImportRequest(body: unknown) {
-    return new Request(
-        "http://localhost:3000/api/favorites/import",
-        {
-            method: "POST",
-            body: JSON.stringify(body),
-        }
-    );
-}
+const request = (body: unknown) => new Request("http://localhost/api/favorites/import", { method: "POST", body: JSON.stringify(body) });
 
 describe("POST /api/favorites/import", () => {
     beforeEach(() => {
-        vi.clearAllMocks();
-        prisma.$transaction.mockResolvedValue([
-            [],
-            [],
-        ]);
-        prisma.favoriteRecipe.findMany.mockResolvedValue([]);
+        vi.resetAllMocks();
+        prisma.$transaction.mockImplementation((callback) => callback(tx));
+        tx.recipe.findMany.mockResolvedValue([]);
+        tx.favoriteRecipe.findMany.mockResolvedValue([]);
     });
 
-    it("returns 400 when favorite recipe slugs are missing", async () => {
-        const response = await POST(
-            createFavoriteImportRequest({})
-        );
-
-        expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({
-            error: "Favorite recipe slugs are required",
-        });
-        expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it.each(["", "{broken", '{"recipeSlugs":}'])("rejects malformed JSON: %j", async (body) => {
+    it.each(["", "{broken", '{"recipeSlugs":}'])("rejects malformed JSON before database access: %j", async (body) => {
         const response = await POST(new Request("http://localhost/api/favorites/import", { method: "POST", body }));
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({ error: "Request body must be valid JSON" });
+        expect(await response.json()).toEqual({ code: "INVALID_JSON", error: "Request body must be valid JSON" });
         expect(prisma.$transaction).not.toHaveBeenCalled();
-        expect(prisma.recipe.findMany).not.toHaveBeenCalled();
-        expect(prisma.favoriteRecipe.findMany).not.toHaveBeenCalled();
-        expect(prisma.favoriteRecipe.createMany).not.toHaveBeenCalled();
     });
 
-    it.each([null, [], 1, true, "rice", { recipeSlugs: null }, { recipeSlugs: "rice" }, { recipeSlugs: {} }])(
-        "rejects invalid import input before database access: %j", async (body) => {
-            const response = await POST(createFavoriteImportRequest(body));
+    it.each([{}, null, [], 1, true, "rice", { recipeSlugs: null }, { recipeSlugs: "rice" }, { recipeSlugs: {} }])(
+        "rejects invalid envelopes before database access: %j", async (body) => {
+            const response = await POST(request(body));
             expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({ error: "Favorite recipe slugs are required" });
+            expect(await response.json()).toEqual({ code: "VALIDATION_ERROR", error: "Favorite recipe slugs are required" });
             expect(prisma.$transaction).not.toHaveBeenCalled();
-            expect(prisma.recipe.findMany).not.toHaveBeenCalled();
-            expect(prisma.favoriteRecipe.findMany).not.toHaveBeenCalled();
-            expect(prisma.favoriteRecipe.createMany).not.toHaveBeenCalled();
-        }
+        },
     );
 
-    it("imports only valid existing recipe slugs", async () => {
-        prisma.$transaction.mockResolvedValue([
-            [
-                {
-                    slug: "chicken-rice",
-                },
-                {
-                    slug: "bean-soup",
-                },
-            ],
-            [
-                {
-                    recipeSlug: "bean-soup",
-                },
-            ],
-        ]);
-        prisma.favoriteRecipe.findMany.mockResolvedValue([
-            {
-                recipeSlug: "bean-soup",
-            },
-            {
-                recipeSlug: "chicken-rice",
-            },
-        ]);
-
-        const response = await POST(
-            createFavoriteImportRequest({
-                recipeSlugs: [
-                    " chicken-rice ",
-                    "missing-recipe",
-                    "bean-soup",
-                    "chicken-rice",
-                    "",
-                    null,
-                ],
-            })
-        );
-
+    it("imports only existing recipes and tolerates favorites already created by another request", async () => {
+        tx.recipe.findMany.mockResolvedValue([{ slug: "rice" }, { slug: "soup" }]);
+        tx.favoriteRecipe.findMany.mockResolvedValue([{ recipeSlug: "soup" }, { recipeSlug: "rice" }]);
+        const response = await POST(request({ recipeSlugs: [" rice ", "missing", "soup", "rice", "", null] }));
         expect(response.status).toBe(200);
-        expect(prisma.recipe.findMany).toHaveBeenCalledWith({
-            where: {
-                slug: {
-                    in: [
-                        "chicken-rice",
-                        "missing-recipe",
-                        "bean-soup",
-                    ],
-                },
-            },
-            select: {
-                slug: true,
-            },
-        });
-        expect(prisma.favoriteRecipe.findMany).toHaveBeenCalledWith({
-            where: {
-                recipeSlug: {
-                    in: [
-                        "chicken-rice",
-                        "missing-recipe",
-                        "bean-soup",
-                    ],
-                },
-            },
-            select: {
-                recipeSlug: true,
-            },
-        });
-        expect(prisma.favoriteRecipe.createMany).toHaveBeenCalledWith({
-            data: [
-                {
-                    recipeSlug: "chicken-rice",
-                },
-            ],
-        });
-        expect(await response.json()).toEqual({
-            favoriteRecipeSlugs: [
-                "bean-soup",
-                "chicken-rice",
-            ],
-        });
+        expect(tx.recipe.findMany).toHaveBeenCalledWith({ where: { slug: { in: ["rice", "missing", "soup"] } }, select: { slug: true } });
+        expect(tx.favoriteRecipe.createMany).toHaveBeenCalledWith({ data: [{ recipeSlug: "rice" }, { recipeSlug: "soup" }], skipDuplicates: true });
+        expect(tx.favoriteRecipe.findMany).toHaveBeenCalledWith({ orderBy: { id: "asc" }, select: { recipeSlug: true } });
+        expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
+        expect(await response.json()).toEqual({ favoriteRecipeSlugs: ["soup", "rice"] });
+    });
+
+    it("does not write when no requested recipe exists", async () => {
+        const response = await POST(request({ recipeSlugs: ["missing", null] }));
+        expect(response.status).toBe(200);
+        expect(tx.favoriteRecipe.createMany).not.toHaveBeenCalled();
+        expect(await response.json()).toEqual({ favoriteRecipeSlugs: [] });
     });
 });

@@ -29,7 +29,8 @@ Scope: single-user MVP, shared recipes and favorites on desktop and iPhone. Host
 - [x] Save grocery items and selections together; report write failures without losing state or navigating away.
 - [x] Track grocery contributions at add time; preserve snapshots through recipe edits and retain untracked older items for explicit clearing.
 - [x] Verify grocery mutation failures, retries, ownership, legacy migration, resets, and cross-tab notifications in desktop/mobile Chromium.
-- [ ] Return consistent JSON errors from remaining database operations; test concurrent writes/deletes.
+- [x] Return consistent JSON errors from recipe/favorite operations and export; cover simulated duplicate, deletion, and favorite conflicts.
+- [ ] Verify concurrent writes/deletes against isolated PostgreSQL, including transaction rollback and conflict behavior.
 - [ ] Display actionable validation/conflict messages from API clients.
 - [ ] Report skipped/rejected import records accurately and bound import/request sizes.
 - [ ] Add CI for checks, production build, and browser workflows.

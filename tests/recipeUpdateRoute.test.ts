@@ -48,7 +48,7 @@ describe("PUT /api/recipes/[slug]", () => {
             );
 
             expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({
+            expect(await response.json()).toMatchObject({
                 error: "Request body must be valid JSON",
             });
             expect(prisma.recipe.findUnique).not.toHaveBeenCalled();
@@ -67,7 +67,7 @@ describe("PUT /api/recipes/[slug]", () => {
         );
 
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({
+        expect(await response.json()).toMatchObject({
             error:
                 "Recipe title is required",
         });
@@ -94,7 +94,7 @@ describe("PUT /api/recipes/[slug]", () => {
         );
 
         expect(response.status).toBe(404);
-        expect(await response.json()).toEqual({
+        expect(await response.json()).toMatchObject({
             error: "Recipe not found",
         });
         expect(prisma.recipe.update).not.toHaveBeenCalled();

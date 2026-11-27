@@ -39,7 +39,7 @@ describe("POST /api/recipes/import", () => {
                 body,
             }));
             expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({ error: "Request body must be valid JSON" });
+            expect(await response.json()).toMatchObject({ error: "Request body must be valid JSON" });
             expect(prisma.$transaction).not.toHaveBeenCalled();
         }
     );
@@ -48,7 +48,7 @@ describe("POST /api/recipes/import", () => {
         "rejects invalid request envelopes without starting a transaction: %j", async (body) => {
             const response = await POST(createImportRequest(body));
             expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({ error: "Recipes are required" });
+            expect(await response.json()).toMatchObject({ error: "Recipes are required" });
             expect(prisma.$transaction).not.toHaveBeenCalled();
         }
     );
@@ -57,7 +57,7 @@ describe("POST /api/recipes/import", () => {
         const response = await POST(createImportRequest({}));
 
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({
+        expect(await response.json()).toMatchObject({
             error: "Recipes are required",
         });
         expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -78,7 +78,7 @@ describe("POST /api/recipes/import", () => {
         );
 
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({
+        expect(await response.json()).toMatchObject({
             error:
                 'Invalid recipe "bad-recipe": Recipe title is required',
         });

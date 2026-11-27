@@ -1,5 +1,7 @@
 import prisma from "@/lib/prisma";
 import { parseUpdateRecipeRequest } from "@/lib/recipeRequest";
+import { apiErrorResponse } from "@/lib/apiErrors";
+import { withDatabaseErrors } from "@/lib/databaseErrors";
 
 type RecipeRouteContext = {
     params: Promise<{
@@ -16,66 +18,59 @@ export async function PUT(
     try {
         input = await request.json();
     } catch {
-        return Response.json(
-            { error: "Request body must be valid JSON" },
-            { status: 400 }
-        );
+        return apiErrorResponse("INVALID_JSON");
     }
 
     const validation = parseUpdateRecipeRequest(input, slug);
     if (validation.error !== undefined) {
-        return Response.json(
-            { error: validation.error },
-            { status: 400 }
-        );
+        return apiErrorResponse("VALIDATION_ERROR", validation.error);
     }
 
     const body = validation.recipe;
 
-    const existingRecipe = await prisma.recipe.findUnique({
-        where: {
-            slug,
-        },
-        select: {
-            id: true,
-        },
-    });
-
-    if (!existingRecipe) {
-        return Response.json(
-            { error: "Recipe not found" },
-            { status: 404 }
-        );
-    }
-
-    const recipe = await prisma.recipe.update({
-        where: {
-            slug,
-        },
-        data: {
-            title: body.title.trim(),
-            timeCategory: body.timeCategory,
-            cookBook: body.cookBook?.trim() || null,
-            pageNumber: body.pageNumber ?? null,
-            cookInstructions: body.cookInstructions ?? [],
-            ingredients: {
-                deleteMany: {},
-                create: body.structuredIngredients.map((ingredient) => ({
-                    amount:
-                        ingredient.amount === ""
-                            ? null
-                            : ingredient.amount,
-                    unit: ingredient.unit.trim(),
-                    name: ingredient.name.trim(),
-                })),
+    return withDatabaseErrors("update recipe", async () => {
+        const existingRecipe = await prisma.recipe.findUnique({
+            where: {
+                slug,
             },
-        },
-        include: {
-            ingredients: true,
-        },
-    });
+            select: {
+                id: true,
+            },
+        });
 
-    return Response.json(recipe);
+        if (!existingRecipe) {
+            return apiErrorResponse("RECIPE_NOT_FOUND");
+        }
+
+        const recipe = await prisma.recipe.update({
+            where: {
+                slug,
+            },
+            data: {
+                title: body.title.trim(),
+                timeCategory: body.timeCategory,
+                cookBook: body.cookBook?.trim() || null,
+                pageNumber: body.pageNumber ?? null,
+                cookInstructions: body.cookInstructions ?? [],
+                ingredients: {
+                    deleteMany: {},
+                    create: body.structuredIngredients.map((ingredient) => ({
+                        amount:
+                            ingredient.amount === ""
+                                ? null
+                                : ingredient.amount,
+                        unit: ingredient.unit.trim(),
+                        name: ingredient.name.trim(),
+                    })),
+                },
+            },
+            include: {
+                ingredients: true,
+            },
+        });
+
+        return Response.json(recipe);
+    }, { P2025: "RECIPE_NOT_FOUND", P2002: "RECIPE_CONFLICT" });
 }
 
 export async function DELETE(
@@ -84,29 +79,28 @@ export async function DELETE(
 ) {
     const { slug } = await context.params;
 
-    const existingRecipe = await prisma.recipe.findUnique({
-        where: {
-            slug,
-        },
-        select: {
-            id: true,
-        },
-    });
+    return withDatabaseErrors("delete recipe", async () => {
+        const existingRecipe = await prisma.recipe.findUnique({
+            where: {
+                slug,
+            },
+            select: {
+                id: true,
+            },
+        });
 
-    if (!existingRecipe) {
-        return Response.json(
-            { error: "Recipe not found" },
-            { status: 404 }
-        );
-    }
+        if (!existingRecipe) {
+            return apiErrorResponse("RECIPE_NOT_FOUND");
+        }
 
-    await prisma.recipe.delete({
-        where: {
-            slug,
-        },
-    });
+        await prisma.recipe.delete({
+            where: {
+                slug,
+            },
+        });
 
-    return Response.json({
-        success: true,
-    });
+        return Response.json({
+            success: true,
+        });
+    }, { P2025: "RECIPE_NOT_FOUND" });
 }

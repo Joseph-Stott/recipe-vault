@@ -21,7 +21,7 @@ describe("POST /api/recipes", () => {
         "rejects a slug that cannot be used as a recipe URL: %s", async (slug) => {
             const response = await POST(request({ ...validRecipe, slug }));
             expect(response.status).toBe(400);
-            expect(await response.json()).toEqual({
+            expect(await response.json()).toMatchObject({
                 error: "Recipe slug must use lowercase letters, numbers, and hyphens and contain a letter or number",
             });
             expect(prisma.recipe.create).not.toHaveBeenCalled();
@@ -40,7 +40,7 @@ describe("POST /api/recipes", () => {
     it.each(["", "{broken", '{"title":}'])("returns JSON 400 for malformed JSON: %j", async (body) => {
         const response = await POST(new Request("http://localhost/api/recipes", { method: "POST", body }));
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({ error: "Request body must be valid JSON" });
+        expect(await response.json()).toMatchObject({ error: "Request body must be valid JSON" });
         expect(prisma.recipe.create).not.toHaveBeenCalled();
     });
 
@@ -50,19 +50,19 @@ describe("POST /api/recipes", () => {
         ));
         const response = await POST(request(validRecipe));
         expect(response.status).toBe(409);
-        expect(await response.json()).toEqual({ error: "A recipe with this slug already exists" });
+        expect(await response.json()).toMatchObject({ error: "A recipe with this slug already exists" });
         expect(prisma.recipe.create).toHaveBeenCalledTimes(1);
     });
 
     it.each([
-        new Error("Private database connection details"),
-        new Prisma.PrismaClientKnownRequestError("Database unavailable", { code: "P1001", clientVersion: "7.9.1" }),
-    ])("returns a generic 500 and logs unexpected database failures", async (error) => {
+        [new Error("Private database connection details"), 500, "INTERNAL_ERROR"],
+        [new Prisma.PrismaClientKnownRequestError("Database unavailable", { code: "P1001", clientVersion: "7.9.1" }), 503, "DATABASE_UNAVAILABLE"],
+    ])("returns safe JSON and logs unexpected database failures", async (error, status, code) => {
         const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
         prisma.recipe.create.mockRejectedValue(error);
         const response = await POST(request(validRecipe));
-        expect(response.status).toBe(500);
-        expect(await response.json()).toEqual({ error: "Failed to create recipe" });
+        expect(response.status).toBe(status);
+        expect(await response.json()).toMatchObject({ code, error: expect.any(String) });
         expect(log).toHaveBeenCalledWith("Failed to create recipe", error);
     });
 
@@ -80,7 +80,7 @@ describe("POST /api/recipes", () => {
     ])("rejects invalid input without writing: %j", async (body) => {
         const response = await POST(request(body));
         expect(response.status).toBe(400);
-        expect(await response.json()).toEqual({ error: expect.any(String) });
+        expect(await response.json()).toMatchObject({ error: expect.any(String) });
         expect(prisma.recipe.create).not.toHaveBeenCalled();
     });
 
