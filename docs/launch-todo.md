@@ -34,7 +34,7 @@ Scope: single-user MVP, shared recipes and favorites on desktop and iPhone. Host
 - [x] Display approved API validation/conflict messages while keeping failed recipe drafts and unconfirmed browser imports available.
 - [x] Require a fresh read after an uncertain or conflicting favorite toggle; keep the displayed state until reload.
 - [x] Account for every recipe import entry; distinguish existing recipes, earlier duplicates, and missing identifiers, and validate confirmation before browser cleanup.
-- [ ] Bound import/request sizes.
+- [x] Bound JSON writes to 256 KiB and recipe/favorite imports to 5 MiB and 500 entries; reject before database access and retain browser originals/drafts.
 - [ ] Add CI for checks, production build, and browser workflows.
 - [ ] Add isolated live-Postgres tests for migrations and recipe/favorite persistence.
 - [x] Verify backup downloads, failed/unreadable exports, retries, and pending-button behavior in desktop/mobile Chromium.

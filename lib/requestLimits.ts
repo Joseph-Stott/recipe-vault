@@ -1,0 +1,3 @@
+export const WRITE_REQUEST_BYTES = 256 * 1024;
+export const IMPORT_REQUEST_BYTES = 5 * 1024 * 1024;
+export const IMPORT_ENTRY_LIMIT = 500;

@@ -368,7 +368,9 @@ This separation helps keep components focused, improves testability, and makes b
 
 Recipe import reports `totalCount`, `importedCount`, `skippedCount` (already in the database), `duplicateCount` (earlier entries with the same identifier), and `rejectedCount` (missing identifiers). The four outcomes add up to the submitted total. Existing database recipes remain unchanged; for repeated identifiers within one request, the last valid entry is used. Invalid identified recipes stop the whole import before writes, with the entry number in the error. The client checks counts and returned recipes before retiring browser copies; unconfirmed copies remain available.
 
-Recipe and favorite API failures use `{ code, error }` JSON responses. Invalid input returns 400, missing recipes 404, recognized conflicts 409, recognized database unavailability 503, and unexpected failures a safe 500. Internal database diagnostics stay in server logs; the health endpoint keeps its separate readiness response. Error mappings target the installed Prisma 7 client; see the [Prisma 7 error reference](https://www.prisma.io/docs/orm/v7/reference/error-reference).
+Recipe and favorite API failures use `{ code, error }` JSON responses. Invalid input returns 400, missing recipes 404, recognized conflicts 409, oversized requests/imports 413, recognized database unavailability 503, and unexpected failures a safe 500. Internal database diagnostics stay in server logs; the health endpoint keeps its separate readiness response. Error mappings target the installed Prisma 7 client; see the [Prisma 7 error reference](https://www.prisma.io/docs/orm/v7/reference/error-reference).
+
+Recipe create/edit and favorite-toggle requests allow up to **256 KiB** of UTF-8 JSON. Recipe and favorite imports allow up to **5 MiB and 500 submitted entries**, including duplicates or invalid entries. These limits apply per request, not to the total database collection. The server counts actual body bytes and rejects oversized requests before database access. Limits are defined in `lib/requestLimits.ts`. Drafts and unconfirmed browser copies remain available after rejection. Larger imports require a separate split/transfer procedure; there is no automatic batching or batch-selection UI yet.
 
 Forms display approved server validation/conflict messages and retain entered values after a failed save. Unreadable or unrecognized responses use safe fallback messages. Favorite mutations and their confirmation reads share a transaction. After an uncertain response or conflict, the UI keeps the displayed favorite state and offers **Reload favorites** before another toggle. No write request is automatically retried.
 
@@ -406,9 +408,9 @@ Tests verify behaviors such as:
 
 ## Development Direction
 
-1. Report rejected/skipped imports accurately and bound recipe requests and import batches.
-2. Add CI, live database integration tests, and wider browser coverage.
-3. Implement and verify backup restore and localhost-to-hosted data transfer.
+1. Make backup export a consistent database snapshot and verify it against isolated PostgreSQL.
+2. Implement and verify backup restore and localhost-to-hosted data transfer.
+3. Add CI and extend live database integration/browser coverage.
 4. Choose hosting and access protection, then verify a deployment and real iPhone Home Screen use.
 
 Database-backed grocery lists require a scope decision. Multiple accounts, offline editing, measurement conversion, and a visual redesign are deferred. The manifest and Home Screen icons already exist; real-device verification remains.

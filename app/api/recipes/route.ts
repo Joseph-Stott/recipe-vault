@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { parseCreateRecipeRequest } from "@/lib/recipeRequest";
 import { apiErrorResponse } from "@/lib/apiErrors";
 import { withDatabaseErrors } from "@/lib/databaseErrors";
+import { readJsonRequest } from "@/lib/readJsonRequest";
 
 export async function GET() {
     return withDatabaseErrors("load recipes", async () => {
@@ -16,13 +17,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-    let input: unknown;
-    try {
-        input = await request.json();
-    } catch {
-        return apiErrorResponse("INVALID_JSON");
-    }
-    const validation = parseCreateRecipeRequest(input);
+    const input = await readJsonRequest(request);
+    if (input.response) return input.response;
+    const validation = parseCreateRecipeRequest(input.body);
     if (validation.error !== undefined) {
         return apiErrorResponse("VALIDATION_ERROR", validation.error);
     }

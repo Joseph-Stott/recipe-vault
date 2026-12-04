@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { parseUpdateRecipeRequest } from "@/lib/recipeRequest";
 import { apiErrorResponse } from "@/lib/apiErrors";
 import { withDatabaseErrors } from "@/lib/databaseErrors";
+import { readJsonRequest } from "@/lib/readJsonRequest";
 
 type RecipeRouteContext = {
     params: Promise<{
@@ -14,14 +15,9 @@ export async function PUT(
     context: RecipeRouteContext
 ) {
     const { slug } = await context.params;
-    let input: unknown;
-    try {
-        input = await request.json();
-    } catch {
-        return apiErrorResponse("INVALID_JSON");
-    }
-
-    const validation = parseUpdateRecipeRequest(input, slug);
+    const input = await readJsonRequest(request);
+    if (input.response) return input.response;
+    const validation = parseUpdateRecipeRequest(input.body, slug);
     if (validation.error !== undefined) {
         return apiErrorResponse("VALIDATION_ERROR", validation.error);
     }

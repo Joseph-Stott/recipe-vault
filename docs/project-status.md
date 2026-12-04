@@ -1,6 +1,6 @@
 # Recipe Vault Project Status
 
-Updated November 26, 2026 following grocery reliability, API error handling, and backup download changes. Scope: single-user recipe collection shared between desktop and iPhone. This is a working local app, not a verified production deployment.
+Updated December 3, 2026 following import accounting and request-size safeguards. Scope: single-user recipe collection shared between desktop and iPhone. This is a working local app, not a verified production deployment.
 
 Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test.md](manual-smoke-test.md) for release checks, and [backup-restore-notes.md](backup-restore-notes.md) for recovery limitations.
 
@@ -9,7 +9,7 @@ Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test
 | Area | Current behavior | Remaining limitation |
 | --- | --- | --- |
 | Recipes | PostgreSQL-backed create, read, edit, delete; starter seed data | Live database/browser integration is not automated |
-| Validation | Shared runtime validation; consistent JSON errors for recipe/favorite operations and export | Request/import size limits and rejected-record accounting remain |
+| Validation | Runtime validation, consistent API errors, bounded JSON writes/imports, complete recipe-import counts | Large imports need a manual split/transfer procedure; no automatic batching |
 | Form | Typed amounts convert to numbers; invalid quantities and cookbook pages are rejected | Use decimal quantities; fractions such as `1/2` are not parsed |
 | Favorites | Database-backed toggle and import with transactional confirmation; conflicts return JSON errors; uncertain toggles require reload | Live concurrency verification remains; missing-recipe legacy favorites stay pending |
 | Grocery list | Browser-local ingredient snapshots with recipe ownership, aggregation, purchased-item tracking, recovery, and atomic saves with retryable errors | No cross-device sync; simultaneous tab writes can conflict; older items require explicit clearing |
@@ -64,7 +64,7 @@ The API follow-up added shared error responses, transactional favorite confirmat
 
 There is no committed CI workflow yet. The build downloads Google fonts and needs network access. No production environment, real-device session, live migration, or restore drill was verified in this review. See the release checklist before declaring the app ready.
 
-The November 26 verification passed preflight, including the production build and 411 unit/route tests across 27 files. The full browser suite passed 98 checks across desktop/mobile Chromium. All eight export checks passed again after adjusting error visibility on small screens. Coverage includes migration, cross-tab notifications, grocery ownership and failures, storage recovery, API conflicts, retained drafts, uncertain favorite reloads, and exact backup download contents. Mobile screenshots of the new error states were reviewed. Browser APIs and database calls in route tests are mocked; live transaction rollback and concurrency are not yet verified.
+The December 3 verification passed preflight, including the production build and 451 unit/route tests across 30 files. The full browser suite passed 112 checks across desktop/mobile Chromium. New coverage includes complete import accounting, duplicate recovery copies, incomplete acknowledgements, request byte/count boundaries, split UTF-8 characters, incorrect size headers, and retained drafts/originals after size rejection. Existing migration, grocery, storage-recovery, API-error, and backup-download checks also passed. The mobile import-result screenshot was reviewed. Browser HTTP responses and database calls in route tests are mocked; live transaction rollback and concurrency are not yet verified.
 
 ## Findings Still To Address
 
@@ -75,12 +75,12 @@ The November 26 verification passed preflight, including the production build an
 
 ### API And User Experience
 
-- Recipe/favorite operations and export return `{ code, error }`: 400 for invalid input, 404 for a missing recipe, 409 for recognized conflicts, 503 for recognized database unavailability, and a safe 500 fallback. Database details stay in server logs. The health endpoint retains its separate readiness schema.
+- Recipe/favorite operations and export return `{ code, error }`: 400 for invalid input, 404 for a missing recipe, 409 for recognized conflicts, 413 for oversized requests/imports, 503 for recognized database unavailability, and a safe 500 fallback. Database details stay in server logs. The health endpoint retains its separate readiness schema.
 - Favorite writes and their confirmation reads share a serializable transaction; favorite imports skip duplicate rows. Conflicts are reported without automatically replaying a toggle. Route tests simulate race failures; live PostgreSQL concurrency and rollback still need integration coverage.
 - Recipe/favorite clients recognize the public error contract and keep status/code information. Forms display approved validation/conflict messages without clearing the draft. HTML, unrecognized bodies, and network failures use safe fallbacks. An uncertain favorite toggle keeps the displayed state and disables further toggles until a fresh read; the UI provides **Reload favorites**. Requests are not automatically replayed.
-- Import counts omit entries without slugs; report rejected/skipped entries so migration results are understandable.
+- Recipe import accounts for every entry as created, already present, an earlier duplicate, or missing an identifier. Existing database recipes win; the last entry with a repeated identifier is considered for import. Invalid identified recipes reject the whole batch before writes. The client verifies balanced counts, classifications, and returned recipes before cleanup; originals remain available when confirmation is incomplete.
 - Backup export reads recipes and favorites separately; use a consistent snapshot so concurrent edits cannot produce mismatched data.
-- Put bounds on recipe sizes/import batches before exposing write endpoints.
+- Recipe create/edit and favorite toggles accept up to 256 KiB; recipe/favorite imports accept up to 5 MiB and 500 submitted entries. Actual UTF-8 bytes are counted while reading, regardless of size headers. Rejections happen before database access. These are request limits, not a collection-size limit. Larger legacy collections still require a deliberate split/transfer procedure; the UI does not select batches automatically.
 - Complete keyboard/screen-reader labels, long-title/mobile overflow checks, and error-state tests. Current browser checks cover the form, not every page.
 - Grocery unit handling strips/adds `s`; it is not a measurement-conversion system. Avoid implying conversion between different units.
 
@@ -97,9 +97,9 @@ Single-user scope avoids account administration and multi-tenant ownership, but 
 
 ## Recommended Development Order
 
-1. Report rejected/skipped recipe imports accurately and put bounds on recipe requests and import batches.
-2. Add CI and a disposable-Postgres integration suite covering create/edit/delete/import/export. Keep mock-based browser tests as the faster separate layer.
-3. Implement a validated restore/transfer path and demonstrate recovery. Keep schema/import changes in their own reviewable commits.
+1. Make backup export a consistent snapshot and verify it against isolated PostgreSQL. This supports reliable recovery for the single-user collection.
+2. Implement a validated restore/transfer path and demonstrate recovery. Keep schema/import changes in their own reviewable commits.
+3. Add CI and extend the disposable-Postgres integration suite to create/edit/delete/import. Keep mock-based browser tests as the faster separate layer.
 4. Choose hosting and access protection, deploy, verify database migrations and HTTPS behavior, then test actual iPhone Safari and Home Screen use.
 
 The first three tracks can proceed without a hosting decision. Keep each change focused on one behavior and its tests; do not use a target commit count or calendar estimate as a substitute for acceptance criteria.

@@ -3,19 +3,19 @@ import { parseImportedRecipeRequest } from "@/lib/recipeRequest";
 import { Recipe } from "@/types/recipe";
 import { apiErrorResponse } from "@/lib/apiErrors";
 import { withDatabaseErrors } from "@/lib/databaseErrors";
+import { readJsonRequest } from "@/lib/readJsonRequest";
+import { IMPORT_ENTRY_LIMIT } from "@/lib/requestLimits";
 
 export async function POST(request: Request) {
-    let body: unknown;
-    try {
-        body = await request.json();
-    } catch {
-        return apiErrorResponse("INVALID_JSON");
-    }
+    const input = await readJsonRequest(request, "import");
+    if (input.response) return input.response;
+    const body = input.body;
 
     if (typeof body !== "object" || body === null || Array.isArray(body) ||
         !("recipes" in body) || !Array.isArray(body.recipes)) {
         return apiErrorResponse("VALIDATION_ERROR", "Recipes are required");
     }
+    if (body.recipes.length > IMPORT_ENTRY_LIMIT) return apiErrorResponse("IMPORT_TOO_LARGE");
 
     const recipesBySlug = new Map<string, Recipe>();
     let duplicateCount = 0;

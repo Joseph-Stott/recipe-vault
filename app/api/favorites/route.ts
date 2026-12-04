@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { apiErrorResponse } from "@/lib/apiErrors";
 import { withDatabaseErrors } from "@/lib/databaseErrors";
 import { getFavoriteRecipeSlugs } from "@/lib/favoriteQueries";
+import { readJsonRequest } from "@/lib/readJsonRequest";
 
 export async function GET() {
     return withDatabaseErrors("load favorites", async () => Response.json({
@@ -10,12 +11,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-    let body: unknown;
-    try {
-        body = await request.json();
-    } catch {
-        return apiErrorResponse("INVALID_JSON");
-    }
+    const input = await readJsonRequest(request);
+    if (input.response) return input.response;
+    const body = input.body;
     const recipeSlug = typeof body === "object" && body !== null && !Array.isArray(body) &&
         "recipeSlug" in body && typeof body.recipeSlug === "string"
         ? body.recipeSlug.trim() : "";

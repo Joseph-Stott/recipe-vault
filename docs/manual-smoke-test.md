@@ -31,6 +31,7 @@ Use this checklist before calling a local build or deployed environment ready fo
 
 - [ ] Import results distinguish existing database recipes, earlier duplicate entries, and missing identifiers. All submitted entries are accounted for; both originals of an imported duplicate remain in the recovery archive.
 - [ ] An invalid identified recipe stops the import with its entry number. An incomplete/unreadable confirmation leaves browser originals untouched until a fresh database read confirms them.
+- [ ] Requests above 256 KiB and imports above 5 MiB or 500 entries return a size error without saving or retiring browser data. Verify failed create/edit requests retain their drafts. Keep original data before any manual split/transfer of a larger import.
 
 - [ ] Use a disposable browser profile with one legacy recipe matching a database slug and another recipe not yet imported.
 - [ ] Reload and confirm the database version is active, the matching browser copy is retired, and the unimported recipe is still available.

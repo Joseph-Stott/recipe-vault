@@ -2,18 +2,18 @@ import prisma from "@/lib/prisma";
 import { apiErrorResponse } from "@/lib/apiErrors";
 import { withDatabaseErrors } from "@/lib/databaseErrors";
 import { getFavoriteRecipeSlugs } from "@/lib/favoriteQueries";
+import { readJsonRequest } from "@/lib/readJsonRequest";
+import { IMPORT_ENTRY_LIMIT } from "@/lib/requestLimits";
 
 export async function POST(request: Request) {
-    let body: unknown;
-    try {
-        body = await request.json();
-    } catch {
-        return apiErrorResponse("INVALID_JSON");
-    }
+    const input = await readJsonRequest(request, "import");
+    if (input.response) return input.response;
+    const body = input.body;
     if (typeof body !== "object" || body === null || Array.isArray(body) ||
         !("recipeSlugs" in body) || !Array.isArray(body.recipeSlugs)) {
         return apiErrorResponse("VALIDATION_ERROR", "Favorite recipe slugs are required");
     }
+    if (body.recipeSlugs.length > IMPORT_ENTRY_LIMIT) return apiErrorResponse("IMPORT_TOO_LARGE");
     const uniqueRecipeSlugs = [...new Set(body.recipeSlugs
         .filter((slug): slug is string => typeof slug === "string" && slug.trim() !== "")
         .map((slug) => slug.trim()))];

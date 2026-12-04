@@ -1,7 +1,11 @@
+import { IMPORT_ENTRY_LIMIT, IMPORT_REQUEST_BYTES, WRITE_REQUEST_BYTES } from "@/lib/requestLimits";
+
 // Shared public error contract. Keep database diagnostics out of these messages.
 export const API_ERRORS = {
     INVALID_JSON: { status: 400, message: "Request body must be valid JSON" },
     VALIDATION_ERROR: { status: 400, message: "Check the submitted details and try again." },
+    REQUEST_TOO_LARGE: { status: 413, message: `This request exceeds the ${WRITE_REQUEST_BYTES / 1024} KiB limit. Reduce its size and try again. No changes were saved.` },
+    IMPORT_TOO_LARGE: { status: 413, message: `This import exceeds the limit of ${IMPORT_ENTRY_LIMIT} entries or ${IMPORT_REQUEST_BYTES / 1024 / 1024} MiB. Split it into smaller imports. No changes were saved.` },
     RECIPE_NOT_FOUND: { status: 404, message: "Recipe not found" },
     RECIPE_CONFLICT: { status: 409, message: "A recipe with this slug already exists" },
     IMPORT_CONFLICT: { status: 409, message: "Recipes changed during import. Reload to check the collection before importing again." },

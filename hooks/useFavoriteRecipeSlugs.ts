@@ -111,7 +111,7 @@ export function useFavoriteRecipeSlugs() {
         } catch (error) {
             logUnexpectedApiError("Failed to update database favorite", error);
             const needsReload = error instanceof ApiRequestError &&
-                error.code !== "VALIDATION_ERROR" && error.code !== "INVALID_JSON";
+                !["VALIDATION_ERROR", "INVALID_JSON", "REQUEST_TOO_LARGE"].includes(error.code);
             setFavoriteRecipeNeedsReload(needsReload);
             setFavoriteRecipeUpdateError(getApiErrorMessage(error, "Favorite could not be updated. Check browser storage and try again."));
         } finally {
