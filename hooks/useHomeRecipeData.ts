@@ -25,6 +25,7 @@ import {
 import { useFavoriteRecipeSlugs } from "@/hooks/useFavoriteRecipeSlugs";
 import { useDatabaseRecipes } from "@/hooks/useDatabaseRecipes";
 import { getApiErrorMessage, logUnexpectedApiError } from "@/lib/apiClient";
+import { describeRecipeImport } from "@/lib/recipeImportResult";
 
 const EMPTY_RECIPES: Recipe[] = [];
 const EMPTY_SLUGS: string[] = [];
@@ -117,13 +118,8 @@ export function useHomeRecipeData(searchText: string) {
                 )
             );
 
-            let message = (
-                result.importedCount === 1
-                    ? "Imported 1 recipe."
-                    : `Imported ${result.importedCount} recipes.`
-            );
+            let message = describeRecipeImport(result);
             if (result.skippedCount > 0) {
-                message += ` ${result.skippedCount} already in the database.`;
                 // Skipped records are not returned by import. Confirm them with a read
                 // before retiring their local copies or replacing the displayed data.
                 try {

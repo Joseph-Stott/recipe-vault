@@ -18,17 +18,25 @@ export async function POST(request: Request) {
     }
 
     const recipesBySlug = new Map<string, Recipe>();
-    for (const candidate of body.recipes) {
+    let duplicateCount = 0;
+    let rejectedCount = 0;
+    for (const [index, candidate] of body.recipes.entries()) {
         // Preserve the migration bridge's skip policy for records without an identity.
         if (typeof candidate !== "object" || candidate === null ||
-            !("slug" in candidate) || typeof candidate.slug !== "string" || !candidate.slug.trim()) continue;
+            !("slug" in candidate) || typeof candidate.slug !== "string" || !candidate.slug.trim()) {
+            rejectedCount++;
+            continue;
+        }
         const validation = parseImportedRecipeRequest(candidate);
         if (validation.error !== undefined) {
-            return apiErrorResponse("VALIDATION_ERROR", `Invalid recipe "${candidate.slug}": ${validation.error}`);
+            return apiErrorResponse("VALIDATION_ERROR", `Import stopped at entry ${index + 1}: ${validation.error}. No recipes were imported.`);
         }
+        // Preserve the existing last-entry-wins rule, but account for earlier entries.
+        if (recipesBySlug.has(validation.recipe.slug)) duplicateCount++;
         recipesBySlug.set(validation.recipe.slug, validation.recipe);
     }
     const uniqueRecipes = [...recipesBySlug.values()];
+    const totalCount = body.recipes.length;
 
     return withDatabaseErrors("import recipes", async () => {
         const createdRecipes = await prisma.$transaction(async (tx) => {
@@ -81,8 +89,12 @@ export async function POST(request: Request) {
         });
 
         return Response.json({
+            totalCount,
             importedCount: createdRecipes.length,
+            // Keep skippedCount specific to recipes already in the database.
             skippedCount: uniqueRecipes.length - createdRecipes.length,
+            duplicateCount,
+            rejectedCount,
             recipes: createdRecipes,
         });
     }, { P2002: "IMPORT_CONFLICT" });

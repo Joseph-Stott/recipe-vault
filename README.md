@@ -366,6 +366,8 @@ This separation helps keep components focused, improves testability, and makes b
 
 ## API Error Handling
 
+Recipe import reports `totalCount`, `importedCount`, `skippedCount` (already in the database), `duplicateCount` (earlier entries with the same identifier), and `rejectedCount` (missing identifiers). The four outcomes add up to the submitted total. Existing database recipes remain unchanged; for repeated identifiers within one request, the last valid entry is used. Invalid identified recipes stop the whole import before writes, with the entry number in the error. The client checks counts and returned recipes before retiring browser copies; unconfirmed copies remain available.
+
 Recipe and favorite API failures use `{ code, error }` JSON responses. Invalid input returns 400, missing recipes 404, recognized conflicts 409, recognized database unavailability 503, and unexpected failures a safe 500. Internal database diagnostics stay in server logs; the health endpoint keeps its separate readiness response. Error mappings target the installed Prisma 7 client; see the [Prisma 7 error reference](https://www.prisma.io/docs/orm/v7/reference/error-reference).
 
 Forms display approved server validation/conflict messages and retain entered values after a failed save. Unreadable or unrecognized responses use safe fallback messages. Favorite mutations and their confirmation reads share a transaction. After an uncertain response or conflict, the UI keeps the displayed favorite state and offers **Reload favorites** before another toggle. No write request is automatically retried.

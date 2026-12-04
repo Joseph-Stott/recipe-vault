@@ -66,15 +66,16 @@ test("an old imported recipe stays deleted after reload and its original copy ca
 });
 
 test("an import retires only returned recipes and preserves unconfirmed local data", async ({ page }) => {
-    await seedLegacy(page, [localRice, localSoup]);
+    const unidentifiedSoup = { ...localSoup, slug: "" };
+    await seedLegacy(page, [localRice, unidentifiedSoup]);
     await page.route("**/api/recipes", (route) => route.fulfill({ json: [] }));
     await page.route("**/api/recipes/import", (route) => route.fulfill({
-        json: { importedCount: 1, skippedCount: 0, recipes: [databaseRice] },
+        json: { totalCount: 2, importedCount: 1, skippedCount: 0, duplicateCount: 0, rejectedCount: 1, recipes: [databaseRice] },
     }));
     await page.goto("/");
     await page.getByRole("button", { name: "Import Local Recipes" }).click();
-    await expect(page.getByText("Imported 1 recipe.", { exact: true })).toBeVisible();
-    await expect.poll(() => savedRecipes(page)).toEqual([localSoup]);
+    await expect(page.getByRole("status")).toContainText("Imported 1 recipe. 1 entry has no recipe identifier");
+    await expect.poll(() => savedRecipes(page)).toEqual([unidentifiedSoup]);
     expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).recipes, archiveKey)).toEqual([localRice]);
 });
 
@@ -98,7 +99,7 @@ test("skipped imports are retired only after a successful database read", async 
     ));
     await page.route("**/api/recipes/import", (route) => {
         imported = true;
-        return route.fulfill({ json: { importedCount: 0, skippedCount: 1, recipes: [] } });
+        return route.fulfill({ json: { totalCount: 1, importedCount: 0, skippedCount: 1, duplicateCount: 0, rejectedCount: 0, recipes: [] } });
     });
     await page.goto("/");
     await page.getByRole("button", { name: "Import Local Recipes" }).click();

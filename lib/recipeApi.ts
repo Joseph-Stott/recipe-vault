@@ -1,6 +1,7 @@
 import { Recipe } from "@/types/recipe";
 import { mapDatabaseRecipeToRecipe } from "@/lib/databaseRecipe";
 import { apiFetch, readApiJson } from "@/lib/apiClient";
+import { readRecipeImportResult, type RecipeImportResult } from "@/lib/recipeImportResult";
 
 type DatabaseRecipe = Parameters<
     typeof mapDatabaseRecipeToRecipe
@@ -31,11 +32,7 @@ export async function createDatabaseRecipe(
 
 export async function importDatabaseRecipes(
     recipes: Recipe[]
-): Promise<{
-    importedCount: number;
-    skippedCount: number;
-    recipes: Recipe[];
-}> {
+): Promise<RecipeImportResult> {
     const response = await apiFetch("/api/recipes/import", "Failed to import recipes", {
         method: "POST",
         headers: {
@@ -46,17 +43,8 @@ export async function importDatabaseRecipes(
         }),
     });
 
-    const result = await readApiJson<{
-        importedCount: number;
-        skippedCount: number;
-        recipes: DatabaseRecipe[];
-    }>(response, "Failed to import recipes");
-
-    return {
-        importedCount: result.importedCount,
-        skippedCount: result.skippedCount,
-        recipes: result.recipes.map(mapDatabaseRecipeToRecipe),
-    };
+    const result = await readApiJson<unknown>(response, "Failed to import recipes");
+    return readRecipeImportResult(result, recipes);
 }
 
 export async function updateDatabaseRecipe(

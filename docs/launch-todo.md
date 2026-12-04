@@ -33,7 +33,8 @@ Scope: single-user MVP, shared recipes and favorites on desktop and iPhone. Host
 - [ ] Verify concurrent writes/deletes against isolated PostgreSQL, including transaction rollback and conflict behavior.
 - [x] Display approved API validation/conflict messages while keeping failed recipe drafts and unconfirmed browser imports available.
 - [x] Require a fresh read after an uncertain or conflicting favorite toggle; keep the displayed state until reload.
-- [ ] Report skipped/rejected import records accurately and bound import/request sizes.
+- [x] Account for every recipe import entry; distinguish existing recipes, earlier duplicates, and missing identifiers, and validate confirmation before browser cleanup.
+- [ ] Bound import/request sizes.
 - [ ] Add CI for checks, production build, and browser workflows.
 - [ ] Add isolated live-Postgres tests for migrations and recipe/favorite persistence.
 - [x] Verify backup downloads, failed/unreadable exports, retries, and pending-button behavior in desktop/mobile Chromium.

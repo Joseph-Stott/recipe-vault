@@ -29,6 +29,9 @@ Use this checklist before calling a local build or deployed environment ready fo
 
 ## Legacy Migration
 
+- [ ] Import results distinguish existing database recipes, earlier duplicate entries, and missing identifiers. All submitted entries are accounted for; both originals of an imported duplicate remain in the recovery archive.
+- [ ] An invalid identified recipe stops the import with its entry number. An incomplete/unreadable confirmation leaves browser originals untouched until a fresh database read confirms them.
+
 - [ ] Use a disposable browser profile with one legacy recipe matching a database slug and another recipe not yet imported.
 - [ ] Reload and confirm the database version is active, the matching browser copy is retired, and the unimported recipe is still available.
 - [ ] Download Legacy Recovery and verify it preserves the original browser fields. Save this separately from the database backup.

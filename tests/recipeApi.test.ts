@@ -302,6 +302,9 @@ describe("importDatabaseRecipes", () => {
                 JSON.stringify({
                     importedCount: 1,
                     skippedCount: 0,
+                    totalCount: 1,
+                    duplicateCount: 0,
+                    rejectedCount: 0,
                     recipes: [
                         {
                             slug: "chicken-rice",
@@ -371,6 +374,9 @@ describe("importDatabaseRecipes", () => {
         expect(result).toEqual({
             importedCount: 1,
             skippedCount: 0,
+            totalCount: 1,
+            duplicateCount: 0,
+            rejectedCount: 0,
             recipes: [
                 {
                     slug: "chicken-rice",

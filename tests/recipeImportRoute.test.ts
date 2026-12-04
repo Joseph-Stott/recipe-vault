@@ -80,7 +80,7 @@ describe("POST /api/recipes/import", () => {
         expect(response.status).toBe(400);
         expect(await response.json()).toMatchObject({
             error:
-                'Invalid recipe "bad-recipe": Recipe title is required',
+                'Import stopped at entry 1: Recipe title is required. No recipes were imported.',
         });
         expect(prisma.$transaction).not.toHaveBeenCalled();
     });
@@ -120,8 +120,11 @@ describe("POST /api/recipes/import", () => {
         });
         expect(tx.recipe.create).not.toHaveBeenCalled();
         expect(await response.json()).toEqual({
+            totalCount: 2,
             importedCount: 0,
             skippedCount: 0,
+            duplicateCount: 0,
+            rejectedCount: 2,
             recipes: [],
         });
     });
@@ -221,8 +224,11 @@ describe("POST /api/recipes/import", () => {
             },
         });
         expect(await response.json()).toEqual({
+            totalCount: 2,
             importedCount: 1,
             skippedCount: 1,
+            duplicateCount: 0,
+            rejectedCount: 0,
             recipes: [
                 {
                     id: 12,
@@ -245,4 +251,39 @@ describe("POST /api/recipes/import", () => {
             ],
         });
     });
+});
+
+const validRecipe = { slug: "rice", title: "Rice", timeCategory: "fast", structuredIngredients: [{ amount: 1, unit: "cup", name: "rice" }] };
+
+it("accounts for every entry while preserving database priority and the last duplicate", async () => {
+    vi.clearAllMocks();
+    tx.recipe.findMany.mockResolvedValue([{ slug: "existing" }]);
+    tx.recipe.create.mockImplementation(async ({ data }) => data);
+    const response = await POST(createImportRequest({ recipes: [
+        validRecipe, null, { ...validRecipe, slug: "existing" },
+        { ...validRecipe, title: "Latest rice" }, { ...validRecipe, slug: "" },
+        { ...validRecipe, slug: "existing", title: "Never overwrite the database" },
+    ] }));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result).toMatchObject({ totalCount: 6, importedCount: 1, skippedCount: 1, duplicateCount: 2, rejectedCount: 2 });
+    expect(result.totalCount).toBe(result.importedCount + result.skippedCount + result.duplicateCount + result.rejectedCount);
+    expect(tx.recipe.create).toHaveBeenCalledTimes(1);
+    expect(tx.recipe.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ title: "Latest rice", slug: "rice" }) }));
+});
+
+it("reports an invalid entry position and never starts a partially valid import", async () => {
+    vi.clearAllMocks();
+    const response = await POST(createImportRequest({ recipes: [null, validRecipe, { ...validRecipe, title: "" }] }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "Import stopped at entry 3: Recipe title is required. No recipes were imported." });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+});
+
+it("accounts for an empty import", async () => {
+    vi.clearAllMocks();
+    tx.recipe.findMany.mockResolvedValue([]);
+    const response = await POST(createImportRequest({ recipes: [] }));
+    expect(await response.json()).toEqual({ totalCount: 0, importedCount: 0, skippedCount: 0, duplicateCount: 0, rejectedCount: 0, recipes: [] });
+    expect(tx.recipe.create).not.toHaveBeenCalled();
 });
