@@ -338,6 +338,7 @@ components/   Reusable React components
 data/         Starter recipe seed data
 docs/         Current status, launch backlog, and operating checklists
 e2e/          Playwright browser workflows with mocked APIs
+integration/  Opt-in PostgreSQL tests using disposable Docker containers
 hooks/        React hooks for page-level state and behavior
 lib/          Application services, storage, validation, and utilities
 prisma/       Prisma schema and migrations
@@ -374,13 +375,15 @@ Recipe create/edit and favorite-toggle requests allow up to **256 KiB** of UTF-8
 
 Forms display approved server validation/conflict messages and retain entered values after a failed save. Unreadable or unrecognized responses use safe fallback messages. Favorite mutations and their confirmation reads share a transaction. After an uncertain response or conflict, the UI keeps the displayed favorite state and offers **Reload favorites** before another toggle. No write request is automatically retried.
 
-**Export Backup** reads recipes, ingredients, and favorites in one repeatable-read database transaction, then checks the response envelope before downloading. Failed or unreadable responses show an error on the homepage, and successful downloads preserve the server's JSON contents. Live snapshot verification and a tested restore procedure remain pending; see [backup and restore notes](docs/backup-restore-notes.md).
+**Export Backup** reads recipes, ingredients, and favorites in one repeatable-read database transaction, then checks the response envelope before downloading. Failed or unreadable responses show an error on the homepage, and successful downloads preserve the server's JSON contents. For recovery limitations, see [backup and restore notes](docs/backup-restore-notes.md).
 
 New exports include `formatVersion: 1`. Run `npm run backup:check -- "path/to/backup.json"` to validate a downloaded file's recipe fields, counts, identifiers, and favorite references without database access or file changes. Original unversioned exports are also supported. Exit code 0 means validation passed; it does not mean a restore has been tested. The checker accepts whole collections independently of import-batch limits.
 
 ## Testing
 
-Vitest covers business logic, form-to-API contracts, recovery archive/retirement helpers, API clients, and API routes with mocked database calls. Playwright covers typed create/edit quantities, invalid input, migration and deletion/reload, favorites, backup/recovery downloads, request/storage failures, grocery snapshots and retries, and storage notifications between tabs in desktop/mobile Chromium. These layers catch different failures; neither currently verifies persistence against a real PostgreSQL instance. A CI workflow and isolated database integration suite are still planned.
+Vitest covers business logic, form-to-API contracts, recovery archive/retirement helpers, API clients, and API routes with mocked database calls. Playwright covers typed create/edit quantities, invalid input, migration and deletion/reload, favorites, backup/recovery downloads, request/storage failures, grocery snapshots and retries, and storage notifications between tabs in desktop/mobile Chromium.
+
+With a local Docker engine running, use `npm run test:postgres` for the separate PostgreSQL integration suite. It starts disposable `postgres:17-alpine` containers on random loopback ports, applies the committed migrations, and uses synthetic data. The first run may download the image. The suite creates its own database URLs and cleans up the containers when it finishes. `npm test` and `npm run preflight` work without Docker.
 
 Current test coverage includes:
 
@@ -410,7 +413,7 @@ Tests verify behaviors such as:
 
 ## Development Direction
 
-1. Verify backup snapshot behavior during concurrent writes against isolated PostgreSQL.
+1. Check data transfer between two disposable databases using a known collection.
 2. Implement and verify backup restore and localhost-to-hosted data transfer.
 3. Add CI and extend live database integration/browser coverage.
 4. Choose hosting and access protection, then verify a deployment and real iPhone Home Screen use.

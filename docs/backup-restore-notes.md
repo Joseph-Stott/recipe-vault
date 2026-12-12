@@ -23,7 +23,7 @@ The export includes:
 - Favorite recipe slugs.
 - Recipes with structured ingredients, cook instructions, cookbook, and page number data.
 
-It does not include grocery lists, purchased-item state, or legacy recipes/favorites that have not reached the database. Recipes, ingredients, and favorites are read in one `RepeatableRead` transaction so the export uses a consistent PostgreSQL snapshot. Recipe and ingredient ordering is explicit, and the filename uses the export timestamp. A failed read or transaction returns an error without an attachment. Route tests verify the transaction boundary and failures; live concurrent-write verification remains pending.
+It does not include grocery lists, purchased-item state, or legacy recipes/favorites that have not reached the database. Recipes, ingredients, and favorites are read in one `RepeatableRead` transaction so the export uses a consistent PostgreSQL snapshot. Recipe and ingredient ordering is explicit, and the filename uses the export timestamp. A failed read or transaction returns an error without an attachment. The `npm run test:postgres` suite deletes a favorited recipe between reads and checks that the in-progress export still contains both records while the next export contains neither.
 
 ## Current Restore Capability
 

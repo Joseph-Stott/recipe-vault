@@ -21,6 +21,7 @@
     "smoke:health": "node scripts/check-health.mjs",
     "backup:check": "tsx scripts/check-backup.ts",
     "test": "vitest run",
+    "test:postgres": "vitest run --mode postgres",
     "test:browser": "playwright test",
     "test:watch": "vitest"
   },
