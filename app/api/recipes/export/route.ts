@@ -4,24 +4,25 @@ import { withDatabaseErrors } from "@/lib/databaseErrors";
 
 export async function GET() {
     return withDatabaseErrors("export recipes", async () => {
-        const [databaseRecipes, favorites] = await Promise.all([
-            prisma.recipe.findMany({
-                orderBy: {
-                    title: "asc",
-                },
+        // PostgreSQL's default Read Committed isolation can give each query a
+        // different snapshot. Keep recipes, ingredients, and favorites together.
+        const [databaseRecipes, favorites] = await prisma.$transaction(async (tx) => {
+            const recipes = await tx.recipe.findMany({
+                orderBy: [{ title: "asc" }, { slug: "asc" }],
                 include: {
-                    ingredients: true,
+                    ingredients: { orderBy: { id: "asc" } },
                 },
-            }),
-            prisma.favoriteRecipe.findMany({
+            });
+            const favorites = await tx.favoriteRecipe.findMany({
                 orderBy: {
                     id: "asc",
                 },
                 select: {
                     recipeSlug: true,
                 },
-            }),
-        ]);
+            });
+            return [recipes, favorites] as const;
+        }, { isolationLevel: "RepeatableRead" });
 
         const recipes = databaseRecipes.map((recipe) =>
             mapDatabaseRecipeToRecipe({
@@ -44,9 +45,7 @@ export async function GET() {
             recipes,
         };
 
-        const filenameDate = new Date()
-            .toISOString()
-            .slice(0, 10);
+        const filenameDate = backup.exportedAt.slice(0, 10);
 
         return Response.json(backup, {
             headers: {

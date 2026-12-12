@@ -46,7 +46,8 @@ Scope: single-user MVP, shared recipes and favorites on desktop and iPhone. Host
 ## Data Transfer And Recovery
 
 - [ ] Choose app-level JSON restore or a documented provider recovery procedure for v1; JSON restore is the preferred provider-independent path.
-- [ ] Make backup export a consistent snapshot of recipes and favorites.
+- [x] Read backup recipes, ingredients, and favorites in one repeatable-read snapshot; cover transaction failures.
+- [ ] Verify backup snapshot behavior during concurrent writes against isolated PostgreSQL.
 - [ ] Implement and test validated JSON restore with duplicate preview and explicit confirmation.
 - [ ] Test a local export restored into a separate empty database, including favorites.
 - [ ] Document transfer from localhost to the hosted origin; localStorage does not move between URLs.
