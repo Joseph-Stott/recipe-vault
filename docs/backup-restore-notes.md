@@ -17,14 +17,25 @@ The homepage provides **Export Backup**. It requests a fresh response and checks
 The export includes:
 
 - App identifier.
+- Format version (`1` for current exports).
 - Export timestamp.
 - Recipe count.
 - Favorite recipe slugs.
 - Recipes with structured ingredients, cook instructions, cookbook, and page number data.
 
-It does not include grocery lists, purchased-item state, or legacy recipes/favorites that have not reached the database. Recipes and favorites are currently read separately, so an export made during concurrent edits is not guaranteed to be a consistent snapshot.
+It does not include grocery lists, purchased-item state, or legacy recipes/favorites that have not reached the database. Recipes, ingredients, and favorites are read in one `RepeatableRead` transaction so the export uses a consistent PostgreSQL snapshot. Recipe and ingredient ordering is explicit, and the filename uses the export timestamp. A failed read or transaction returns an error without an attachment. Route tests verify the transaction boundary and failures; live concurrent-write verification remains pending.
 
 ## Current Restore Capability
+
+Downloaded files can be checked without a running app or database:
+
+```bash
+npm run backup:check -- "path/to/recipe-vault-backup.json"
+```
+
+The checker validates the timestamp, recipe count and fields, unique recipe identifiers, and favorite references. It accepts current version-1 exports and original unversioned database exports; unknown versions fail explicitly. A leading UTF-8 byte-order mark is supported. It does not modify the file, connect to the database, or apply the 500-entry import-batch limit to an entire backup collection.
+
+A successful check reports recipe/favorite counts and exits with code 0. Unreadable files, malformed JSON, and invalid backup data exit with code 1. Browser recovery archives are a different format and are not accepted as database backups. Validation does not prove that a backup can be restored; the separate restore drill below remains required.
 
 There is no general restore UI yet.
 

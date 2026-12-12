@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 const contents = JSON.stringify({
-    app: "recipe-vault", exportedAt: "2026-11-26T12:34:56.000Z", recipeCount: 1,
+    app: "recipe-vault", formatVersion: 1, exportedAt: "2026-11-26T12:34:56.000Z", recipeCount: 1,
     favoriteRecipeSlugs: ["rice"],
     recipes: [{ slug: "rice", title: "Crème rice", timeCategory: "fast", structuredIngredients: [{ amount: 1, unit: "cup", name: "rice" }], cookInstructions: ["Cook rice"] }],
 }, null, 2) + "\n";

@@ -26,6 +26,7 @@ Use this checklist before calling a local build or deployed environment ready fo
 - [ ] Export Backup downloads JSON from `/api/recipes/export`.
 - [ ] While export is pending, its button is disabled. A failed or unreadable export shows an error without downloading a file or leaving the page; retry works after the server recovers.
 - [ ] Confirm the export contains the saved recipes, ingredients, and favorite slugs. Follow the [recovery checklist](backup-restore-notes.md) before relying on the backup.
+- [ ] Run `npm run backup:check -- "path/to/backup.json"` on the downloaded file and confirm its counts. This read-only check does not replace a restore drill.
 
 ## Legacy Migration
 

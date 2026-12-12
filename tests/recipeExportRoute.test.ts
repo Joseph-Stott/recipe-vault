@@ -15,6 +15,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { GET } from "@/app/api/recipes/export/route";
+import { validateRecipeBackup } from "@/lib/recipeBackupValidation";
 
 describe("GET /api/recipes/export", () => {
     beforeEach(() => {
@@ -79,8 +80,10 @@ describe("GET /api/recipes/export", () => {
         );
         expect(response.headers.get("Cache-Control")).toBe("no-store");
         const backup = await response.json();
+        expect(validateRecipeBackup(backup)).toMatchObject({ valid: true, legacy: false });
         expect(backup).toEqual({
             app: "recipe-vault",
+            formatVersion: 1,
             exportedAt: "2026-09-11T12:34:56.000Z",
             recipeCount: 1,
             favoriteRecipeSlugs: ["chicken-rice"],

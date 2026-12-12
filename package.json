@@ -19,6 +19,7 @@
     "check": "prisma validate && npm run typecheck && npm run lint && npm run test",
     "preflight": "npm run check:env && npm run check && npm run build",
     "smoke:health": "node scripts/check-health.mjs",
+    "backup:check": "tsx scripts/check-backup.ts",
     "test": "vitest run",
     "test:browser": "playwright test",
     "test:watch": "vitest"

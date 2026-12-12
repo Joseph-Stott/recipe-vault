@@ -1,6 +1,6 @@
 # Recipe Vault Project Status
 
-Updated December 3, 2026 following import accounting and request-size safeguards. Scope: single-user recipe collection shared between desktop and iPhone. This is a working local app, not a verified production deployment.
+Updated December 10, 2026 following backup snapshot and file-validation changes. Scope: single-user recipe collection shared between desktop and iPhone. This is a working local app, not a verified production deployment.
 
 Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test.md](manual-smoke-test.md) for release checks, and [backup-restore-notes.md](backup-restore-notes.md) for recovery limitations.
 
@@ -14,7 +14,7 @@ Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test
 | Favorites | Database-backed toggle and import with transactional confirmation; conflicts return JSON errors; uncertain toggles require reload | Live concurrency verification remains; missing-recipe legacy favorites stay pending |
 | Grocery list | Browser-local ingredient snapshots with recipe ownership, aggregation, purchased-item tracking, recovery, and atomic saves with retryable errors | No cross-device sync; simultaneous tab writes can conflict; older items require explicit clearing |
 | Search | Title, ingredients, time category; case/spacing normalization | All recipes load client-side, appropriate for current small scope |
-| Backup | JSON export of recipes and favorite slugs; checked response envelope and visible download errors | No general restore or consistent snapshot; grocery state is not included |
+| Backup | Versioned JSON export from a repeatable-read transaction; safe downloads and a read-only file checker | Live snapshot verification and general restore remain; grocery state is not included |
 | iPhone | Manifest, icons, dark presentation, responsive layouts | No offline support; real Safari/Home Screen verification remains |
 
 ## Architecture And Data Boundaries
@@ -64,7 +64,7 @@ The API follow-up added shared error responses, transactional favorite confirmat
 
 There is no committed CI workflow yet. The build downloads Google fonts and needs network access. No production environment, real-device session, live migration, or restore drill was verified in this review. See the release checklist before declaring the app ready.
 
-The December 3 verification passed preflight, including the production build and 451 unit/route tests across 30 files. The full browser suite passed 112 checks across desktop/mobile Chromium. New coverage includes complete import accounting, duplicate recovery copies, incomplete acknowledgements, request byte/count boundaries, split UTF-8 characters, incorrect size headers, and retained drafts/originals after size rejection. Existing migration, grocery, storage-recovery, API-error, and backup-download checks also passed. The mobile import-result screenshot was reviewed. Browser HTTP responses and database calls in route tests are mocked; live transaction rollback and concurrency are not yet verified.
+The December 10 verification passed preflight, including the production build and 482 unit/route/CLI tests across 32 files. All eight focused backup-export browser checks passed on desktop/mobile Chromium; the most recent full browser run passed 112 checks on December 3. New coverage checks the export transaction boundary, failed snapshot reads/completion, filename timestamps across midnight, versioned and original backup formats, invalid recipe/favorite data, and read-only CLI behavior without database configuration. Browser HTTP responses and database calls in route tests are mocked; live snapshot isolation, transaction rollback, and restore remain unverified.
 
 ## Findings Still To Address
 
@@ -79,7 +79,8 @@ The December 3 verification passed preflight, including the production build and
 - Favorite writes and their confirmation reads share a serializable transaction; favorite imports skip duplicate rows. Conflicts are reported without automatically replaying a toggle. Route tests simulate race failures; live PostgreSQL concurrency and rollback still need integration coverage.
 - Recipe/favorite clients recognize the public error contract and keep status/code information. Forms display approved validation/conflict messages without clearing the draft. HTML, unrecognized bodies, and network failures use safe fallbacks. An uncertain favorite toggle keeps the displayed state and disables further toggles until a fresh read; the UI provides **Reload favorites**. Requests are not automatically replayed.
 - Recipe import accounts for every entry as created, already present, an earlier duplicate, or missing an identifier. Existing database recipes win; the last entry with a repeated identifier is considered for import. Invalid identified recipes reject the whole batch before writes. The client verifies balanced counts, classifications, and returned recipes before cleanup; originals remain available when confirmation is incomplete.
-- Backup export reads recipes and favorites separately; use a consistent snapshot so concurrent edits cannot produce mismatched data.
+- Backup export reads recipes, ingredients, and favorites in one repeatable-read transaction, with stable recipe/ingredient ordering and one export timestamp. Route tests cover failed reads and transaction completion; verify concurrent-write behavior against isolated PostgreSQL before considering that integration tested.
+- New backups declare format version 1. `npm run backup:check -- "path/to/backup.json"` validates recipe fields, counts, duplicate identifiers, and favorite references without file changes or database access. Original unversioned exports remain supported. This is file validation, not a restore implementation or recovery drill.
 - Recipe create/edit and favorite toggles accept up to 256 KiB; recipe/favorite imports accept up to 5 MiB and 500 submitted entries. Actual UTF-8 bytes are counted while reading, regardless of size headers. Rejections happen before database access. These are request limits, not a collection-size limit. Larger legacy collections still require a deliberate split/transfer procedure; the UI does not select batches automatically.
 - Complete keyboard/screen-reader labels, long-title/mobile overflow checks, and error-state tests. Current browser checks cover the form, not every page.
 - Grocery unit handling strips/adds `s`; it is not a measurement-conversion system. Avoid implying conversion between different units.
@@ -97,7 +98,7 @@ Single-user scope avoids account administration and multi-tenant ownership, but 
 
 ## Recommended Development Order
 
-1. Make backup export a consistent snapshot and verify it against isolated PostgreSQL. This supports reliable recovery for the single-user collection.
+1. Verify backup snapshot behavior during concurrent writes against isolated PostgreSQL. Docker was installed but not running during the December 10 work, so live verification remains pending.
 2. Implement a validated restore/transfer path and demonstrate recovery. Keep schema/import changes in their own reviewable commits.
 3. Add CI and extend the disposable-Postgres integration suite to create/edit/delete/import. Keep mock-based browser tests as the faster separate layer.
 4. Choose hosting and access protection, deploy, verify database migrations and HTTPS behavior, then test actual iPhone Safari and Home Screen use.

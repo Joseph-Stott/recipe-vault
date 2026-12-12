@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { mapDatabaseRecipeToRecipe } from "@/lib/databaseRecipe";
 import { withDatabaseErrors } from "@/lib/databaseErrors";
+import { BACKUP_FORMAT_VERSION } from "@/lib/recipeBackupValidation";
 
 export async function GET() {
     return withDatabaseErrors("export recipes", async () => {
@@ -37,6 +38,7 @@ export async function GET() {
 
         const backup = {
             app: "recipe-vault",
+            formatVersion: BACKUP_FORMAT_VERSION,
             exportedAt: new Date().toISOString(),
             recipeCount: recipes.length,
             favoriteRecipeSlugs: favorites.map(
