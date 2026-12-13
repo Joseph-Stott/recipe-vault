@@ -12,7 +12,11 @@ The app can export database recipes and favorite recipe slugs as JSON from:
 /api/recipes/export
 ```
 
-The homepage provides **Export Backup**. It requests a fresh response and checks the backup envelope (app identifier, timestamp, counts, and arrays) before starting a download. Server failures or unreadable responses show an error on the page and allow another attempt; they are not saved as backup files. A successful download preserves the response contents. This check does not validate every recipe field or prove the file can be restored.
+On the homepage, **Export Backup** requests a fresh export and checks it with the same validator as `npm run backup:check`.
+
+- A valid export downloads automatically as `recipe-vault-backup-YYYY-MM-DD.json`.
+- A recognizable export with invalid data, such as a missing recipe for a favorite, shows a warning. **Download recovery copy** saves the original response as `recipe-vault-recovery-YYYY-MM-DD.json` without making another request. Keep the last good backup. Save the recovery copy before retrying or leaving the page if you want to investigate it.
+- Server errors, unreadable files and responses without the expected export structure show an error. Neither download starts. Try **Export Backup** again after the problem is resolved.
 
 The export includes:
 

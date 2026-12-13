@@ -1,6 +1,6 @@
 # Recipe Vault Project Status
 
-Updated December 12, 2026. The app supports one collection shared between desktop and iPhone. Production deployment is pending.
+Updated December 13, 2026. The app supports one collection shared between desktop and iPhone. Production deployment is pending.
 
 Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test.md](manual-smoke-test.md) for release checks, and [backup-restore-notes.md](backup-restore-notes.md) for recovery limitations.
 
@@ -14,7 +14,7 @@ Use [launch-todo.md](launch-todo.md) for the ordered backlog, [manual-smoke-test
 | Favorites | Database-backed toggle and import with transactional confirmation; conflicts return JSON errors; uncertain toggles require reload | Live concurrency verification remains; missing-recipe legacy favorites stay pending |
 | Grocery list | Browser-local ingredient snapshots with recipe ownership, aggregation, purchased-item tracking, recovery, and atomic saves with retryable errors | No cross-device sync; simultaneous tab writes can conflict; older items require explicit clearing |
 | Search | Title, ingredients, time category; case/spacing normalization | All recipes load client-side, appropriate for current small scope |
-| Backup | Versioned JSON export, verified snapshot during a concurrent deletion, and a read-only file checker | General restore remains pending. Grocery state is stored separately. |
+| Backup | Versioned JSON export from a consistent snapshot, shared browser and command-line checks, optional recovery download | General restore remains pending. Grocery state is stored separately. |
 | iPhone | Manifest, icons, dark presentation, responsive layouts | No offline support; real Safari/Home Screen verification remains |
 
 ## Architecture And Data Boundaries
@@ -52,7 +52,7 @@ The November 13 follow-up verified those browser scenarios, added storage recove
 
 The November 26 follow-up replaced separate grocery writes with one combined record, added visible mutation errors and cross-tab updates, and tracked recipe contributions. Browser checks cover save failures, retries, edits after adding, preserved older items, cancelled actions, and recovery without resurrecting old grocery data. No database schema, hosting, or authentication changes were required.
 
-The API follow-up added shared error responses, transactional favorite confirmation, safe client messages, preserved drafts, and a reload requirement after uncertain favorite toggles. Backup downloads now check the response envelope, report failures in place, and prevent duplicate requests while preparing a file. Full restore validation remains separate.
+The API follow-up added shared error responses, transactional favorite confirmation, safe client messages, preserved drafts, and a reload requirement after uncertain favorite toggles. The homepage validates recipe fields, counts, identifiers, and favorite links before downloading an export. A recognizable export that fails validation prompts a separate recovery download. Server errors and unreadable files block both downloads.
 
 ## Verification And Its Limits
 
@@ -65,7 +65,7 @@ The API follow-up added shared error responses, transactional favorite confirmat
 
 There is no committed CI workflow yet. The build downloads Google fonts and needs network access. No production environment, real-device session, production migration, or restore drill was verified in this review. See the release checklist before declaring the app ready.
 
-The December 10 verification passed preflight, including the production build and 482 unit/route/CLI tests across 32 files. All eight focused backup-export browser checks passed on desktop/mobile Chromium; the most recent full browser run passed 112 checks on December 3. New coverage checks the export transaction boundary, failed snapshot reads/completion, filename timestamps across midnight, versioned and original backup formats, invalid recipe/favorite data, and read-only CLI behavior without database configuration.
+Preflight passed on December 13, including the production build and 492 unit, route, and CLI tests across 32 files. The full desktop and mobile Chromium run passed all 116 checks. The backup tests cover normal downloads, errors, recovery warnings, saving the original response without another request, and clearing stale recovery copies on retry.
 
 On December 12, the separate PostgreSQL 17 test verified snapshot consistency across a concurrent deletion. The test uses the export route and two real connections to a disposable database. A second test passed a validated two-recipe export through both migration routes into a separate empty database and compared the resulting collection, including favorite links, optional fields and ingredient amounts. These imports commit independently.
 

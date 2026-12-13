@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
-const contents = JSON.stringify({
+const backup = {
     app: "recipe-vault", formatVersion: 1, exportedAt: "2026-11-26T12:34:56.000Z", recipeCount: 1,
     favoriteRecipeSlugs: ["rice"],
     recipes: [{ slug: "rice", title: "Crème rice", timeCategory: "fast", structuredIngredients: [{ amount: 1, unit: "cup", name: "rice" }], cookInstructions: ["Cook rice"] }],
-}, null, 2) + "\n";
+};
+const contents = JSON.stringify(backup, null, 2) + "\n";
 
 test.beforeEach(async ({ page }) => {
     await page.route("**/api/**", (route) => route.abort());
@@ -27,6 +28,7 @@ test("a failed export stays on the page and can be retried to download the exact
     await page.goto("/");
     await page.getByRole("button", { name: "Export Backup", exact: true }).click();
     await expect(page.getByRole("main").getByRole("alert")).toHaveText("The database is unavailable. Please try again later.");
+    await expect(page.getByRole("button", { name: "Download recovery copy" })).toHaveCount(0);
     expect(downloads).toBe(0);
     expect(requests).toBe(1);
     await expect(page).toHaveURL("/");
@@ -62,11 +64,69 @@ for (const [name, response, message] of [
         await page.goto("/");
         await page.getByRole("button", { name: "Export Backup", exact: true }).click();
         await expect(page.getByRole("main").getByRole("alert")).toContainText(message);
+        await expect(page.getByRole("button", { name: "Download recovery copy" })).toHaveCount(0);
         await expect(page.getByRole("button", { name: "Export Backup", exact: true })).toBeEnabled();
         expect(downloads).toBe(0);
         await expect(page).toHaveURL("/");
     });
 }
+
+test("a missing favorite target offers the original file only after confirmation", async ({ page }) => {
+    const damaged = JSON.stringify({ ...backup, favoriteRecipeSlugs: ["missing"] }, null, 4) + "\n";
+    let requests = 0;
+    let downloads = 0;
+    page.on("download", () => downloads++);
+    await page.route("**/api/recipes/export", (route) =>
+        route.fulfill({ contentType: "application/json", body: ++requests === 1 ? damaged : contents }));
+    await page.goto("/");
+    const exportButton = page.getByRole("button", { name: "Export Backup", exact: true });
+    const recovery = page.getByRole("button", { name: "Download recovery copy" });
+    const alert = page.getByRole("main").getByRole("alert");
+    await exportButton.click();
+    await expect(alert).toContainText("Favorite 1 does not identify a recipe in this backup.");
+    await expect(alert).toContainText("Keep your last good backup");
+    await expect(recovery).toBeInViewport({ ratio: 1 });
+    await recovery.click({ trial: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("recovery-warning.png"), scale: "css" });
+    expect(downloads).toBe(0);
+
+    const saved = page.waitForEvent("download");
+    await recovery.click();
+    const file = await saved;
+    expect(file.suggestedFilename()).toBe("recipe-vault-recovery-2026-11-26.json");
+    expect(await readFile(await file.path(), "utf8")).toBe(damaged);
+    expect(requests).toBe(1);
+    expect(downloads).toBe(1);
+
+    const retried = page.waitForEvent("download");
+    await exportButton.click();
+    expect((await retried).suggestedFilename()).toBe("recipe-vault-backup-2026-11-26.json");
+    await expect(alert).toHaveCount(0);
+    await expect(recovery).toHaveCount(0);
+    expect(requests).toBe(2);
+});
+
+test("an invalid recipe warns in place and a failed retry clears the old recovery copy", async ({ page }) => {
+    let fail = false;
+    let downloads = 0;
+    page.on("download", () => downloads++);
+    await page.route("**/api/recipes/export", (route) => route.fulfill(fail
+        ? { status: 503, json: { code: "DATABASE_UNAVAILABLE" } }
+        : { json: { ...backup, recipes: [{ ...backup.recipes[0], structuredIngredients: [] }] } }));
+    await page.goto("/");
+    const exportButton = page.getByRole("button", { name: "Export Backup", exact: true });
+    const recovery = page.getByRole("button", { name: "Download recovery copy" });
+    const alert = page.getByRole("main").getByRole("alert");
+    await exportButton.click();
+    await expect(alert).toContainText("At least one ingredient is required");
+    await expect(recovery).toBeVisible();
+    fail = true;
+    await exportButton.click();
+    await expect(alert).toContainText("The database is unavailable");
+    await expect(recovery).toHaveCount(0);
+    expect(downloads).toBe(0);
+});
 
 test("export disables duplicate requests while preparing the file", async ({ page }) => {
     let release!: () => void;

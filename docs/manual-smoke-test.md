@@ -24,7 +24,8 @@ Use this checklist before calling a local build or deployed environment ready fo
 - [ ] Edit Recipe updates a database recipe.
 - [ ] Delete Recipe removes a database recipe and it stays deleted after reload, including recipes imported from browser storage.
 - [ ] Export Backup downloads JSON from `/api/recipes/export`.
-- [ ] While export is pending, its button is disabled. A failed or unreadable export shows an error without downloading a file or leaving the page; retry works after the server recovers.
+- [ ] While export is pending, its button is disabled. A failed or unreadable export shows an error without downloading a file or leaving the page. Retry works after the server recovers.
+- [ ] In a test browser, simulate a favorite pointing to a missing recipe in the export response. Confirm the warning appears without a download. **Download recovery copy** should save the unchanged response under a recovery filename. A fresh valid export should clear the warning and download normally.
 - [ ] Confirm the export contains the saved recipes, ingredients, and favorite slugs. Follow the [recovery checklist](backup-restore-notes.md) before relying on the backup.
 - [ ] Run `npm run backup:check -- "path/to/backup.json"` on the downloaded file and confirm its counts. This read-only check does not replace a restore drill.
 

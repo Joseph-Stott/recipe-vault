@@ -16,6 +16,11 @@ type BackupValidationResult =
     | { valid: true; backup: RecipeBackup; legacy: boolean }
     | { valid: false; error: string };
 
+export function isBackupTimestamp(value: unknown): value is string {
+    return typeof value === "string" && Number.isFinite(Date.parse(value)) &&
+        new Date(value).toISOString() === value;
+}
+
 export function validateRecipeBackup(value: unknown): BackupValidationResult {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
         return { valid: false, error: "Backup must be a JSON object." };
@@ -26,8 +31,7 @@ export function validateRecipeBackup(value: unknown): BackupValidationResult {
     if (!legacy && input.formatVersion !== BACKUP_FORMAT_VERSION) {
         return { valid: false, error: "Unsupported backup format version. This checker supports version 1." };
     }
-    if (typeof input.exportedAt !== "string" || !Number.isFinite(Date.parse(input.exportedAt)) ||
-        new Date(input.exportedAt).toISOString() !== input.exportedAt) {
+    if (!isBackupTimestamp(input.exportedAt)) {
         return { valid: false, error: "Backup timestamp must be a valid UTC export timestamp." };
     }
     if (!Array.isArray(input.recipes) || input.recipeCount !== input.recipes.length) {
