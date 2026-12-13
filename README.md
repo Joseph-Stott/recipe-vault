@@ -383,7 +383,7 @@ New exports include `formatVersion: 1`. Run `npm run backup:check -- "path/to/ba
 
 Vitest covers business logic, form-to-API contracts, recovery archive/retirement helpers, API clients, and API routes with mocked database calls. Playwright covers typed create/edit quantities, invalid input, migration and deletion/reload, favorites, backup/recovery downloads, request/storage failures, grocery snapshots and retries, and storage notifications between tabs in desktop/mobile Chromium.
 
-With a local Docker engine running, use `npm run test:postgres` for the separate PostgreSQL integration suite. It starts disposable `postgres:17-alpine` containers on random loopback ports, applies the committed migrations, and uses synthetic data. The first run may download the image. The suite creates its own database URLs and cleans up the containers when it finishes. `npm test` and `npm run preflight` work without Docker.
+With a local Docker engine running, use `npm run test:postgres` for the separate PostgreSQL integration suite. It starts disposable `postgres:17-alpine` containers on random loopback ports, applies the committed migrations, and uses synthetic data. The first run may download the image. The suite creates its own database URLs and cleans up the containers when it finishes. `npm test` and `npm run preflight` work without Docker. It checks concurrent export reads and transfers a small synthetic collection through the two import routes into an empty database.
 
 Current test coverage includes:
 
@@ -413,8 +413,8 @@ Tests verify behaviors such as:
 
 ## Development Direction
 
-1. Check data transfer between two disposable databases using a known collection.
-2. Implement and verify backup restore and localhost-to-hosted data transfer.
+1. Build a restore preview that identifies duplicates and lets the user review the counts before any writes.
+2. Implement confirmed restore and verify recovery from a downloaded file on an empty database.
 3. Add CI and extend live database integration/browser coverage.
 4. Choose hosting and access protection, then verify a deployment and real iPhone Home Screen use.
 

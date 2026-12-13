@@ -45,7 +45,7 @@ Existing import paths are narrower:
 - Older browser-saved favorites can be copied into the database.
 - Starter recipes can be seeded with `npm run db:seed`.
 
-These are migration helpers, not a full backup restore system.
+The PostgreSQL integration suite transfers a small synthetic export into a second, empty database using the recipe and favorite import routes. It compares the new export with the original, excluding the timestamp. The two imports commit separately and have request limits. This check covers a successful transfer only. A failure between imports could leave recipes without their favorites. A confirmed restore workflow and a recovery drill from a downloaded file are still pending.
 
 localStorage is tied to the browser and origin. The homepage import on a hosted URL cannot see older records saved under localhost. Keep the original data until a transfer has been verified.
 

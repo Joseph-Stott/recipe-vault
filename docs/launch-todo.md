@@ -50,7 +50,8 @@ Scope: single-user MVP, shared recipes and favorites on desktop and iPhone. Host
 - [x] Version new database exports and provide a read-only backup-file checker, including original unversioned exports.
 - [x] Verify backup snapshot consistency when a second PostgreSQL connection deletes a favorited recipe between reads.
 - [ ] Implement and test validated JSON restore with duplicate preview and explicit confirmation.
-- [ ] Test a local export restored into a separate empty database, including favorites.
+- [x] Export a small test collection, transfer it through the migration routes to an empty PostgreSQL database, and compare the new export.
+- [ ] Restore a downloaded file through the confirmed restore workflow and verify the result in the app after reload.
 - [ ] Document transfer from localhost to the hosted origin; localStorage does not move between URLs.
 - [ ] Define production backup retention and test the restore procedure.
 

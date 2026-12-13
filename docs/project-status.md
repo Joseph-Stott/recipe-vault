@@ -67,7 +67,7 @@ There is no committed CI workflow yet. The build downloads Google fonts and need
 
 The December 10 verification passed preflight, including the production build and 482 unit/route/CLI tests across 32 files. All eight focused backup-export browser checks passed on desktop/mobile Chromium; the most recent full browser run passed 112 checks on December 3. New coverage checks the export transaction boundary, failed snapshot reads/completion, filename timestamps across midnight, versioned and original backup formats, invalid recipe/favorite data, and read-only CLI behavior without database configuration.
 
-On December 12, the separate PostgreSQL 17 test verified snapshot consistency across a concurrent deletion. The test uses the export route and two real connections to a disposable database.
+On December 12, the separate PostgreSQL 17 test verified snapshot consistency across a concurrent deletion. The test uses the export route and two real connections to a disposable database. A second test passed a validated two-recipe export through both migration routes into a separate empty database and compared the resulting collection, including favorite links, optional fields and ingredient amounts. These imports commit independently.
 
 ## Findings Still To Address
 
@@ -101,8 +101,8 @@ Single-user scope avoids account administration and multi-tenant ownership, but 
 
 ## Recommended Development Order
 
-1. Check data transfer between two disposable databases using a known collection.
-2. Implement a validated restore/transfer path and demonstrate recovery. Keep schema/import changes in their own reviewable commits.
+1. Preview validated backups and identify existing recipes before writing any data.
+2. Implement confirmed restore and demonstrate recovery from a downloaded file, including a failed write and a fresh read in the app.
 3. Add CI and extend the disposable-Postgres integration suite to create/edit/delete/import. Keep mock-based browser tests as the faster separate layer.
 4. Choose hosting and access protection, deploy, verify database migrations and HTTPS behavior, then test actual iPhone Safari and Home Screen use.
 
